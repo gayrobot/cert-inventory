@@ -10,9 +10,12 @@
   (`cert_inventory/sanitize.py`). Never build a command from them.
 - Fail closed: an unrecognised algorithm or parameter is reported as unknown and
   listed for review, never counted as not flagged.
-- Standard library first. No runtime dependency through P2. P3 may add
-  `cryptography` (exact pin, lockfile, review in `docs/dependency-reviews/`).
-  Certificates are never parsed by hand.
+- Standard library first. The only runtime dependency is `cryptography`, for
+  the server collector, imported lazily (a test checks the device path never
+  imports it). Review in `docs/dependency-reviews/`. Certificates are never
+  parsed by hand.
+- `data/chrome_root_store.json` is made by `scripts/update_root_store.py` from
+  one pinned Chromium commit, by hand, never in CI.
 - Rules are data in `rules.toml`. Vocabulary in output and rule labels: flag,
   note, unknown, not flagged. Never pass, ok, safe, compliant, vulnerable,
   broken (a test checks).

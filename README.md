@@ -8,8 +8,9 @@ the list a post-quantum cryptography inventory checks against.
 collectors  ->  records  ->  rules.toml  ->  report (table, JSON)
 ```
 
-Status: early. The device collector (osquery's `certificates` table) works on
-saved output. A server-chain collector may follow.
+Status: early. Two collectors: device keychains through osquery's
+`certificates` table (from saved output), and the TLS chains servers send, for
+hosts you name.
 
 ## Run it
 
@@ -34,6 +35,16 @@ changed: the tool reads a file.
 
    Add `--json` for machine-readable output, `--host NAME` to label the host,
    `--rules PATH` to use another rules file.
+
+3. Add servers to the same report, public or internal, by naming them:
+
+   ```bash
+   python3 -m cert_inventory osquery certs.json --server intranet.example.test --server vpn.example.test:8443
+   ```
+
+   Or servers alone: `python3 -m cert_inventory server intranet.example.test`.
+   The server collector needs Python 3.13 and `cryptography` (`uv sync`, then
+   `uv run python -m cert_inventory ...`). The device collector needs neither.
 
 Each certificate gets one of four verdicts:
 
@@ -63,6 +74,40 @@ has been read, every advisory rule says `page = "unverified"`.
 | RSA below 3072 bits | note | CNSA 1.0; not among the advisory's examples as reported |
 | CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
 | CA key on P-256 in a device keychain | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+
+## Server chains
+
+The tool connects only to hosts named on the command line, reads the chain the
+server sends, and closes. The connection **does not verify** the chain: the
+tool inspects, it doesn't judge trust. It doesn't fetch missing intermediates
+or follow anything. OpenSSL's security level is lowered for these handshakes
+so that old keys and suites are still read and reported rather than refused.
+If a named host can't be reached, the report says so and the exit code is 1.
+
+- **The path is built, not assumed.** Servers send certificates out of order and
+  include extras. The tool links them by name and signature from the leaf up,
+  and lists anything left over as "served, not in path".
+- **The root usually isn't sent.** The tool looks for it in a pinned, dated
+  snapshot of the Chrome Root Store (`data/chrome_root_store.json`: the 95
+  `trust_anchors` from one Chromium commit, recorded in the file). Found: the
+  root's key is reported and the rules apply to it. Not found: the chain is
+  labelled **private or unknown root**, with a placeholder row whose verdict is
+  unknown. That is the finding IT usually cares about, and also what a
+  TLS-inspection proxy looks like from inside a network.
+- **A served intermediate can itself be a store root** (cross-signing). Then
+  Chrome may end its path there rather than at the top the server sent; the
+  tool notes it.
+- **A server can hold both an ECDSA and an RSA certificate.** The tool probes
+  three times: TLS 1.2 offering only ECDSA suites, TLS 1.2 offering only RSA
+  suites, and the default. Each different leaf is reported as its own chain.
+  TLS 1.3 gives the standard library no way to ask for a key type, so a
+  TLS 1.3-only server is reported as "one chain seen" rather than guessed about.
+
+To look at one server by hand instead:
+
+```bash
+openssl s_client -connect example.test:443 -servername example.test -showcerts </dev/null
+```
 
 Certificate names and issuers are untrusted input: escape sequences and control
 characters are stripped before anything is printed.
@@ -97,9 +142,11 @@ That date is one rule inside this tool, not its purpose.
 ## Real, simulated, assumed
 
 - **Real:** osquery output from a macOS virtual machine (not yet: phase P2).
-  TLS handshakes to hostnames the user names (not yet: phase P3).
+  TLS handshakes to hostnames the user names, when you run the server
+  collector. The Chrome Root Store snapshot, taken from Chromium's source.
 - **Simulated:** test certificates generated locally with `example.test` names,
-  and the hand-written fixture output in `tests/fixtures/`.
+  the hand-written fixture output in `tests/fixtures/`, and the chains the tests
+  serve on loopback.
 - **Assumed:** the advisory's flag list as press write-ups report it, until the
   PDF has been read and `rules.toml` corrected against it. Also assumed: whether
   Chrome's cutoff covers privately installed roots. The post says sites must act

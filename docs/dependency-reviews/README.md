@@ -1,7 +1,9 @@
 # Dependency reviews
 
-One file per runtime dependency, written before it is added. Through P2 there
-are none: osquery parses the certificates and `tomllib` reads the rules.
+One file per runtime dependency, written before it is added.
+
+- [cryptography.md](cryptography.md): cryptography, cffi, pycparser. Server
+  collector only (P3). The device collector still needs nothing installed.
 
 Dev tools (ruff, mypy, pytest) are pinned exactly in `pyproject.toml`, resolved
 with a release cooldown (`exclude-newer`) and installed wheels-only from the
