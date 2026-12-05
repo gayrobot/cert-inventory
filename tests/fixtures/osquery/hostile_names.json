@@ -1,0 +1,17 @@
+[
+  {
+    "common_name": "evil\u001b]0;pwned\u0007\u001b[31mred\u001b[0m\u202egnp.exe\u200b\u009b2J\u0000\r\nfake line",
+    "subject": "CN=evil\u001b]0;pwned\u0007\u001b[31mred\u001b[0m\u202egnp.exe\u200b\u009b2J\u0000\r\nfake line, O=example.test",
+    "issuer": "CN=\u001b[2Jissuer\u007f, O=example.test",
+    "ca": "1",
+    "self_signed": "1",
+    "not_valid_before": "1764892800",
+    "not_valid_after": "1956528000",
+    "signing_algorithm": "ecdsa-with-SHA384",
+    "key_algorithm": "id-ecPublicKey",
+    "key_strength": "secp384r1",
+    "key_usage": "Key Cert Sign",
+    "sha1": "0808080808080808080808080808080808080808",
+    "path": "/Library/Keychains/System.keychain"
+  }
+]

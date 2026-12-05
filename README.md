@@ -8,8 +8,64 @@ the list a post-quantum cryptography inventory checks against.
 collectors  ->  records  ->  rules.toml  ->  report (table, JSON)
 ```
 
-Status: early. The device collector (osquery's `certificates` table) is being
-built first. A server-chain collector may follow.
+Status: early. The device collector (osquery's `certificates` table) works on
+saved output. A server-chain collector may follow.
+
+## Run it
+
+Needs Python 3.11 or later and nothing else (macOS's built-in `python3` is 3.9;
+use Homebrew's or `uv run`). Nothing is installed and nothing on the machine is
+changed: the tool reads a file.
+
+1. On the Mac to inventory, with osquery installed, save the query's output:
+
+   ```bash
+   osqueryi --json "$(cat queries/certificates.sql)" > certs.json
+   ```
+
+   Or run `queries/certificates.sql` as a live query in Fleet and export the
+   results as JSON.
+
+2. Read it:
+
+   ```bash
+   python3 -m cert_inventory osquery certs.json
+   ```
+
+   Add `--json` for machine-readable output, `--host NAME` to label the host,
+   `--rules PATH` to use another rules file.
+
+Each certificate gets one of four verdicts:
+
+| verdict | meaning |
+|---|---|
+| flag | the key algorithm is outside the list the advisory says to inventory against |
+| unknown | the tool couldn't tell (unrecognised algorithm, unnamed curve, missing field). Listed for review, never counted as not flagged |
+| note | worth knowing, not among the advisory's examples as reported (RSA below 3072 bits) |
+| not flagged | no rule in `rules.toml` matched |
+
+Try it on the simulated fixture:
+
+```bash
+python3 -m cert_inventory osquery tests/fixtures/osquery/macos_sample.json
+```
+
+## Rules
+
+`rules.toml` holds every rule as data, with its source. Until the advisory PDF
+has been read, every advisory rule says `page = "unverified"`.
+
+| rule | severity | source |
+|---|---|---|
+| Elliptic curve other than P-384 or P-521 | flag | advisory, inventory action |
+| EdDSA | flag | advisory, inventory action |
+| DSA | flag | advisory, inventory action |
+| RSA below 3072 bits | note | CNSA 1.0; not among the advisory's examples as reported |
+| CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
+| CA key on P-256 in a device keychain | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+
+Certificate names and issuers are untrusted input: escape sequences and control
+characters are stripped before anything is printed.
 
 ## Why
 

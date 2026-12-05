@@ -1,0 +1,72 @@
+# Which certificates fall outside the algorithm list.
+#
+# Rules are data: changing one is a reviewed change to this file, not to code.
+# Each rule's `match` table is declarative; an unknown key fails the load.
+#
+# Severity:
+#   flag  outside the list the advisory says to inventory against
+#   note  worth knowing, not among the advisory's examples as reported
+#
+# Sources are as press write-ups report NSA advisory PP-26-4956 (2026-12-02)
+# until the PDF has been read; `page = "unverified"` marks every one of them.
+# Matchers:
+#   key_family      any of: rsa, ec, ed25519, ed448, dsa
+#   curve_in        EC curve is one of these (P-256, P-384, P-521, ...)
+#   curve_not_in    EC curve is none of these
+#   rsa_bits_below  RSA modulus smaller than this
+#   is_ca           certificate is (true) or isn't (false) a CA
+#   source_kind     any of: device-keychain, served-chain
+
+[[rule]]
+id = "ec-curve-outside-list"
+label = "Elliptic-curve key on a curve other than P-384 or P-521"
+severity = "flag"
+source = "NSA PP-26-4956, inventory action (as reported)"
+page = "unverified"
+match = { key_family = ["ec"], curve_not_in = ["P-384", "P-521"] }
+
+[[rule]]
+id = "eddsa"
+label = "EdDSA key (Ed25519 or Ed448)"
+severity = "flag"
+source = "NSA PP-26-4956, inventory action (as reported)"
+page = "unverified"
+match = { key_family = ["ed25519", "ed448"] }
+
+[[rule]]
+id = "dsa"
+label = "DSA key"
+severity = "flag"
+source = "NSA PP-26-4956, inventory action (as reported)"
+page = "unverified"
+match = { key_family = ["dsa"] }
+
+# A note, not a flag: as a flag it would mark most certificates in existence.
+# Decision for Skylar against the PDF.
+[[rule]]
+id = "rsa-below-3072"
+label = "RSA key smaller than 3072 bits"
+severity = "note"
+source = "CNSA 1.0 (not among the advisory's examples as reported)"
+page = "unverified"
+match = { key_family = ["rsa"], rsa_bits_below = 3072 }
+
+# Applies to chains a server sends (collector P3). Inert for device records.
+[[rule]]
+id = "chrome-p256-ca-served"
+label = "CA key on P-256 in a served HTTPS chain"
+severity = "flag"
+source = "Chrome Security Team post, 2026-12-03"
+page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
+tags = ["Chrome 2027-03-15"]
+match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["served-chain"] }
+
+# The post is silent on privately installed roots.
+[[rule]]
+id = "chrome-p256-ca-device"
+label = "CA key on P-256 in a device keychain"
+severity = "flag"
+source = "Chrome Security Team post, 2026-12-03 (silent on private roots)"
+page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
+tags = ["Chrome: unknown for private roots"]
+match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["device-keychain"] }
