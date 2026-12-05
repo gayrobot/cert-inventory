@@ -10,7 +10,7 @@ from collections import Counter
 from typing import Any
 
 from cert_inventory.rules import Evaluation, Rule
-from cert_inventory.sanitize import clean
+from cert_inventory.sanitize import clean, pad
 
 VERDICT_ORDER = {"flag": 0, "unknown": 1, "note": 2, "not flagged": 3}
 
@@ -27,12 +27,13 @@ WIDTHS = (11, 25, 36, 30, 26, 10, 36, 40)
 
 
 def _rule_text(rule: Rule) -> str:
-    return rule.id + (f" [{'; '.join(rule.tags)}]" if rule.tags else "")
+    tags = "; ".join(clean(t, 60) for t in rule.tags)
+    return clean(rule.id, 60) + (f" [{tags}]" if tags else "")
 
 
 def _row(ev: Evaluation) -> tuple[str, ...]:
     rec = ev.record
-    rules = [_rule_text(r) for r in ev.matched] + [f"{r.id}?" for r in ev.unknown]
+    rules = [_rule_text(r) for r in ev.matched] + [f"{clean(r.id, 60)}?" for r in ev.unknown]
     return (
         ev.verdict,
         rec.role,
@@ -51,12 +52,12 @@ def _sorted(evals: list[Evaluation]) -> list[Evaluation]:
 
 def render_table(evals: list[Evaluation], servers: list[dict[str, Any]] | None = None) -> str:
     lines: list[str] = []
-    header = "  ".join(c.ljust(w) for c, w in zip(COLUMNS, WIDTHS, strict=True)).rstrip()
+    header = "  ".join(pad(c, w) for c, w in zip(COLUMNS, WIDTHS, strict=True)).rstrip()
     lines.append(header)
     lines.append("-" * len(header))
     for ev in _sorted(evals):
         cells = _row(ev)
-        line = "  ".join(c.ljust(w) for c, w in zip(cells[:-1], WIDTHS, strict=False))
+        line = "  ".join(pad(c, w) for c, w in zip(cells[:-1], WIDTHS, strict=False))
         lines.append(f"{line}  {cells[-1]}".rstrip())
 
     counts: Counter[str] = Counter(e.verdict for e in evals)
@@ -88,7 +89,9 @@ def render_table(evals: list[Evaluation], servers: list[dict[str, Any]] | None =
         lines.append("Needs review:")
         for ev in review:
             rec = ev.record
-            why = list(rec.problems) + [f"rule {r.id} could not be decided" for r in ev.unknown]
+            why = list(rec.problems) + [
+                f"rule {clean(r.id, 60)} could not be decided" for r in ev.unknown
+            ]
             name = clean(rec.common_name, 60) or "(no name)"
             lines.append(f"  {name} [{clean(rec.fingerprint, 40) or 'no fingerprint'}]")
             for reason in why:

@@ -45,7 +45,21 @@ PROBES: tuple[tuple[str, str | None], ...] = (
 
 PRIVATE_ROOT = "private or unknown root"
 
-_HOSTNAME = re.compile(r"(?=.{1,253}$)([A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?\.?)+")
+_LABEL = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
+_NUMERIC_LABEL = re.compile(r"(?:0x[0-9A-Fa-f]*|[0-9]+)")
+
+
+def _valid_hostname(host: str) -> bool:
+    """Plain LDH hostname, checked label by label; no numeric IPv4 shorthands."""
+    name = host[:-1] if host.endswith(".") else host
+    if not 0 < len(name) <= 253:
+        return False
+    labels = name.split(".")
+    if not all(_LABEL.fullmatch(label) for label in labels):
+        return False
+    # "127.1", "0x7f.1", "2130706433" resolve as addresses: refuse, so what's
+    # shown is what's contacted.
+    return not _NUMERIC_LABEL.fullmatch(labels[-1])
 
 
 class TargetError(ValueError):
@@ -79,7 +93,7 @@ def parse_target(arg: str) -> Target:
     try:
         ipaddress.ip_address(host)
     except ValueError:
-        if not _HOSTNAME.fullmatch(host):
+        if not _valid_hostname(host):
             raise TargetError(f"not a hostname or IP address: {arg!r}") from None
     return Target(host, port)
 
@@ -133,7 +147,7 @@ def fetch_chain(target: Target, ciphers: str | None, timeout: float) -> list[byt
         socket.create_connection((target.host, target.port), timeout=timeout) as raw,
         ctx.wrap_socket(raw, server_hostname=sni) as tls,
     ):
-        return [bytes(c) for c in tls.get_unverified_chain()]
+        return [bytes(c) for c in (tls.get_unverified_chain() or [])]
 
 
 def _record(
@@ -293,8 +307,13 @@ def collect(target: Target, store: Snapshot, timeout: float = 10.0) -> HostResul
         except ssl.SSLError as exc:
             refused.append(f"{probe}: handshake refused ({exc.reason or exc.__class__.__name__})")
             continue
-        except OSError as exc:
+        except (OSError, UnicodeError, ValueError) as exc:
+            if result.chains:
+                # A chain was already read; keep it and say this probe failed.
+                result.notes.append(f"{probe}: couldn't connect ({exc.__class__.__name__})")
+                continue
             result.error = f"couldn't connect: {exc.__class__.__name__}"
+            result.notes.extend(refused)
             return result
         if not ders or ders[0] in seen_leaves:
             continue

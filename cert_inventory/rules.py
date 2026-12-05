@@ -6,11 +6,13 @@ rule doesn't apply, otherwise any "unknown" means the rule is unknown for that
 record, otherwise it matches. An unknown rule is never treated as not matching.
 """
 
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from cert_inventory.normalize import CURVE_BITS
 from cert_inventory.record import Record
 
 Severity = Literal["flag", "note"]
@@ -70,7 +72,12 @@ def _check_match(match: Any, where: str) -> dict[str, Any]:
     for key in ("key_family", "curve_in", "curve_not_in", "source_kind"):
         if key in match:
             values = _str_list(match[key], f"{where}.{key}")
-            allowed = {"key_family": KEY_FAMILIES, "source_kind": SOURCE_KINDS}.get(key)
+            allowed = {
+                "key_family": KEY_FAMILIES,
+                "source_kind": SOURCE_KINDS,
+                "curve_in": tuple(CURVE_BITS),
+                "curve_not_in": tuple(CURVE_BITS),
+            }.get(key)
             if allowed and set(values) - set(allowed):
                 raise RulesError(
                     f"{where}.{key}: unknown value(s) {sorted(set(values) - set(allowed))}"
@@ -106,6 +113,8 @@ def parse_rules(data: dict[str, Any]) -> list[Rule]:
         for key in ("id", "label", "source", "page"):
             if not isinstance(entry[key], str) or not entry[key].strip():
                 raise RulesError(f"{where}.{key}: expected a non-empty string")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", entry["id"]):
+            raise RulesError(f"{where}.id: use lowercase letters, digits and hyphens")
         if entry["severity"] not in SEVERITIES:
             raise RulesError(f"{where}.severity: must be one of {SEVERITIES}")
         if entry["id"] in seen:
@@ -156,15 +165,12 @@ def _matcher(name: str, want: Any, rec: Record) -> bool | None:
             inside = key.curve in want
         else:
             # Curve unnamed: only the size can rule a listed curve out.
-            sizes = {_CURVE_BITS.get(c) for c in want}
+            sizes = {CURVE_BITS[c] for c in want}
             if key.bits is None or key.bits in sizes:
                 return None
             inside = False
         return inside if name == "curve_in" else not inside
     raise RulesError(f"unknown matcher {name!r}")  # unreachable after load
-
-
-_CURVE_BITS = {"P-192": 192, "P-224": 224, "P-256": 256, "P-384": 384, "P-521": 521}
 
 
 def evaluate_rule(rule: Rule, rec: Record) -> bool | None:

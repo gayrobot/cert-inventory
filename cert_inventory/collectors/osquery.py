@@ -16,6 +16,9 @@ from cert_inventory.record import Record, derive_role
 
 COLLECTOR = "osquery"
 
+# A Mac's certificates table is well under 1 MB; refuse anything absurd.
+MAX_BYTES = 64 * 1024 * 1024
+
 
 class InputError(ValueError):
     """The file isn't osquery JSON output this collector can read."""
@@ -93,8 +96,12 @@ def row_to_record(row: dict[str, Any], host: str) -> Record:
 def load(path: Path, host: str = "unknown host") -> list[Record]:
     """Read one saved osquery JSON file into records."""
     try:
+        if path.stat().st_size > MAX_BYTES:
+            raise InputError(f"{path}: larger than {MAX_BYTES // (1024 * 1024)} MB")
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
+        if isinstance(exc, InputError):
+            raise
         raise InputError(f"{path}: not readable as JSON ({exc.__class__.__name__})") from exc
     if not isinstance(data, list):
         raise InputError(f"{path}: expected a JSON list of rows, as osqueryi --json prints")

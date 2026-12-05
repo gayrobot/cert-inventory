@@ -46,6 +46,27 @@ def _no_outbound_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             raise OutboundNetworkError(f"tests may not connect to {address!r}")
         return real_connect_ex(self, address)
 
+    real_getaddrinfo = socket.getaddrinfo
+
+    def guarded_getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
+        if host is not None and not _is_loopback((host if isinstance(host, str) else "",)):
+            raise OutboundNetworkError(f"tests may not resolve {host!r}")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    def refuse_lookup(host: Any, *args: Any, **kwargs: Any) -> Any:
+        raise OutboundNetworkError(f"tests may not resolve {host!r}")
+
+    def guarded_sendto(self: socket.socket, data: Any, *args: Any) -> int:
+        address = args[-1]
+        if not _is_loopback(address):
+            raise OutboundNetworkError(f"tests may not send to {address!r}")
+        return real_sendto(self, data, *args)
+
+    real_sendto = socket.socket.sendto
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
+    monkeypatch.setattr(socket.socket, "sendto", guarded_sendto)
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
+    monkeypatch.setattr(socket, "gethostbyname", refuse_lookup)
+    monkeypatch.setattr(socket, "gethostbyname_ex", refuse_lookup)
     yield

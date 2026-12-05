@@ -10,10 +10,10 @@ from cert_inventory.sanitize import clean
         "a\x1b]8;;http://x\x1b\\b",
         "a\x9b2Jb",
         "a\x00\x07\x08\x7fb",
-        "a‮b",
-        "a⁦b⁩",
-        "a​b",
-        "a﻿b",
+        "a\u202eb",
+        "a\u2066b\u2069",
+        "a\u200bb",
+        "a\ufeffb",
     ],
 )
 def test_strips_dangerous_characters(raw: str) -> None:
@@ -22,7 +22,7 @@ def test_strips_dangerous_characters(raw: str) -> None:
     assert "b" in out
     assert not any(ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in out)
     assert "\x1b" not in out
-    for c in "‮⁦⁩​﻿":
+    for c in "\u202e\u2066\u2069\u200b\ufeff":
         assert c not in out
 
 
