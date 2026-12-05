@@ -1,0 +1,57 @@
+# Runs on every PR and on main. Nothing in this repo calls a network service
+# other than PyPI (locked installs) and GitHub. The tests themselves refuse any
+# connection that isn't loopback (tests/conftest.py).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: lint + types + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to commit SHAs so a moved tag can't change what runs.
+      # Same SHAs as gayrobot/endpoint-drift-agent's ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # Must match [tool.uv] required-version in pyproject.toml.
+          version: "0.12.22"
+          enable-cache: false
+      # Installs exactly uv.lock (wheels only, no build code); fails if the lock is stale.
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Lint, type check, tests
+        run: uv run --locked scripts/check.py
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          # Pin the scanner binary too, not just the action. Same as the local brew install.
+          GITLEAKS_VERSION: "8.30.1"

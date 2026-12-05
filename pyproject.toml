@@ -1,0 +1,57 @@
+# No runtime dependencies through P2: osquery has already parsed the
+# certificates and tomllib reads the rules. Everything below is a dev tool.
+# Every package is an exact pin. uv.lock is committed and CI installs it with
+# `uv sync --locked`. A new package needs a review in docs/dependency-reviews/.
+
+[project]
+name = "cert-inventory"
+version = "0.0.0"
+description = "Read-only certificate inventory: which certificates fall outside the algorithm list a post-quantum inventory checks against."
+requires-python = "==3.13.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "ruff==0.17.6",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+]
+
+[tool.uv]
+# Not an installable package: cert_inventory/ runs in place with `python3 -m`.
+package = false
+required-version = "==0.12.22"
+# Release cooldown: nothing published after this date resolves. Move it forward
+# only in a reviewed change.
+exclude-newer = "2026-11-23T00:00:00Z"
+# Wheels only: no package may run build code on install.
+no-build = true
+# CI is Linux, development is macOS: the lock must cover both.
+environments = [
+  "sys_platform == 'darwin'",
+  "sys_platform == 'linux'",
+]
+
+[tool.ruff]
+# The tool itself runs on Python 3.11+ (tomllib); dev and CI use 3.13.
+target-version = "py311"
+line-length = 100
+src = ["cert_inventory", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S", "PTH", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603"]
+"scripts/**" = ["S603", "S607"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["cert_inventory", "tests", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true

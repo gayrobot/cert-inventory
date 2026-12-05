@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local osquery output and reports. Real output from a VM is committed only
+# when it replaces a fixture, on purpose, in a reviewed change.
+out/
+
+# Secrets never live in this repo. These are here so one can't slip in.
+.env
+.env.*
+*.env
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

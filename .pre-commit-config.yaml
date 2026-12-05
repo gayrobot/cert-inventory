@@ -1,0 +1,25 @@
+# Install once per clone: pre-commit install
+# Local hooks only, so there is no remote hook repo to pin. If one is ever added,
+# its `rev` must be a full commit SHA with the tag in a comment (a test checks).
+repos:
+  - repo: local
+    hooks:
+      # The locally installed gitleaks (brew install gitleaks). pass_filenames is
+      # off because `gitleaks git` rejects filenames.
+      - id: gitleaks
+        name: gitleaks (staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+        always_run: true
+      # ruff from uv.lock, so the hook and CI run the same pinned version.
+      - id: ruff
+        name: ruff check
+        entry: uv run --locked ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --locked ruff format --check --force-exclude
+        language: system
+        types: [python]
