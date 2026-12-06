@@ -102,6 +102,10 @@ def main() -> int:
         "source": SOURCE.format(commit=a.commit),
         "commit": a.commit,
         "fetched": a.fetched,
+        "inputs_sha256": {
+            "root_store.textproto": hashlib.sha256(a.textproto.read_bytes()).hexdigest(),
+            "root_store.certs": hashlib.sha256(a.certs.read_bytes()).hexdigest(),
+        },
         "note": (
             f"trust_anchors only ({len(anchors)}); {additional} additional_certs "
             "(intermediates) not included. Constraints copied verbatim, not interpreted."

@@ -63,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help="Chrome Root Store snapshot (default: data/chrome_root_store.json)",
         )
-        sp.add_argument("--timeout", type=float, default=10.0, help="seconds per handshake")
+        sp.add_argument("--timeout", type=_timeout, default=10.0, help="seconds per handshake")
         sp.add_argument("--json", action="store_true", help="JSON instead of a table")
     return p
 
@@ -108,7 +108,17 @@ def _servers(
     return records, summaries, failed
 
 
+def _timeout(value: str) -> float:
+    t = float(value)
+    if not 0 < t <= 300:
+        raise argparse.ArgumentTypeError("timeout must be between 0 and 300 seconds")
+    return t
+
+
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        # A name the terminal can't encode must not abort the whole report.
+        sys.stdout.reconfigure(errors="replace")
     args = build_parser().parse_args(argv)
     try:
         rules = load_rules(args.rules)

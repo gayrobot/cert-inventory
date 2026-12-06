@@ -94,8 +94,8 @@ def test_hostile_names_are_cleaned_in_table() -> None:
     out = render_table(evaluate(records, load_rules(RULES)))
     assert "\x1b" not in out
     assert "\x9b" not in out
-    assert "‮" not in out
-    assert "​" not in out
+    assert "\u202e" not in out
+    assert "\u200b" not in out
     assert "\r" not in out
     assert "\x00" not in out
     assert "\x7f" not in out

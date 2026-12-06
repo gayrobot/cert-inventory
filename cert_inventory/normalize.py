@@ -47,6 +47,9 @@ _CURVES: dict[str, tuple[int, tuple[str, ...]]] = {
 }
 _CURVE_BY_SPELLING = {s: (name, bits) for name, (bits, ss) in _CURVES.items() for s in ss}
 
+# Canonical curve name -> field size in bits. Rules may name only these curves.
+CURVE_BITS: dict[str, int] = {name: bits for name, (bits, _) in _CURVES.items()}
+
 
 @dataclass(frozen=True)
 class KeyInfo:
@@ -77,7 +80,7 @@ def _key(value: str | None) -> str:
 
 
 def _positive_int(value: str) -> int | None:
-    if value.isascii() and value.isdigit() and 0 < len(value) <= 6:
+    if value.isascii() and value.isdigit() and 0 < len(value) <= 6 and int(value) > 0:
         return int(value)
     return None
 
