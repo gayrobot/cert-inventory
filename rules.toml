@@ -4,11 +4,30 @@
 # Each rule's `match` table is declarative; an unknown key fails the load.
 #
 # Severity:
-#   flag  outside the list the advisory says to inventory against
-#   note  worth knowing, not among the advisory's examples as reported
+#   flag  an algorithm the advisory names as an example to check for (p. 1),
+#         or a Chrome rule (tagged)
+#   note  outside the advisory's CNSA 1.0 table (p. 7), but not among its
+#         examples (p. 1)
 #
-# Sources are as press write-ups report NSA advisory PP-26-4956 (2026-12-02)
-# until the PDF has been read; `page = "unverified"` marks every one of them.
+# Source: NSA Cybersecurity Advisory PP-26-4956, "Immediate Actions to Push
+# Toward Post-Quantum", December 2026, Ver 1.0. Seven pages. Read from the PDF
+# with sha256 5a77407358a0a585ac3821895e3aeba12503cc3f55a0ee152f4c0d1ebbce786a.
+# `page` is the PDF page number.
+#
+# Page 1, action 1, says to record the algorithms used for key establishment,
+# signatures and certificates, "particularly checking for algorithms not
+# approved in CNSA 2.0 or CNSA 1.0", and gives examples: DSA, elliptic curves
+# other than P-384 or P-521 for ECDH or ECDSA, EdDSA, deprecated Diffie-Hellman
+# groups, pairing-based cryptography.
+#
+# Not a rule, on purpose:
+#   - Diffie-Hellman and pairing-based keys (p. 1 examples). The normalizer
+#     doesn't recognise them, so such a key is reported as unknown and listed
+#     for review. The same holds for ML-DSA and other CNSA 2.0 keys (p. 6).
+#   - P-521. Page 1 leaves it out of its examples, but Table II (p. 7) lists
+#     only P-384 for ECDH and ECDSA. These rules follow page 1.
+#   - Signature hashes. Table II (p. 7) gives SHA-384 only. Rules here look at
+#     the certificate's key, not how it was signed.
 # Matchers:
 #   key_family      any of: rsa, ec, ed25519, ed448, dsa
 #   curve_in        EC curve is one of these (P-256, P-384, P-521, ...)
@@ -25,34 +44,39 @@
 id = "ec-curve-outside-list"
 label = "Elliptic-curve key on a curve other than P-384 or P-521"
 severity = "flag"
-source = "NSA PP-26-4956, inventory action (as reported)"
-page = "unverified"
+source = "NSA PP-26-4956, action 1: elliptic curves other than P-384 or P-521 for ECDH or ECDSA"
+page = "1"
 match = { key_family = ["ec"], curve_not_in = ["P-384", "P-521"] }
 
 [[rule]]
 id = "eddsa"
 label = "EdDSA key (Ed25519 or Ed448)"
 severity = "flag"
-source = "NSA PP-26-4956, inventory action (as reported)"
-page = "unverified"
+source = "NSA PP-26-4956, action 1: EdDSA"
+page = "1"
 match = { key_family = ["ed25519", "ed448"] }
 
 [[rule]]
 id = "dsa"
 label = "DSA key"
 severity = "flag"
-source = "NSA PP-26-4956, inventory action (as reported)"
-page = "unverified"
+source = "NSA PP-26-4956, action 1: DSA"
+page = "1"
 match = { key_family = ["dsa"] }
 
-# A note, not a flag: as a flag it would mark most certificates in existence.
-# Decision for Skylar against the PDF.
+# Table II (p. 7) sets a minimum 3072-bit RSA modulus, for key establishment
+# and for signatures, so RSA-2048 is not approved in CNSA 1.0. Page 1's test is
+# "not approved in CNSA 2.0 or CNSA 1.0", but RSA isn't among its examples, and
+# action 3 (p. 2) says RSA 3K or P-384 for roots, with footnote 3: "2K may be
+# required for legacy support in certain instances." Skylar's decision
+# (2026-12-05): a note, with the reason in its tags.
 [[rule]]
 id = "rsa-below-3072"
-label = "RSA key smaller than 3072 bits"
+label = "RSA key smaller than 3072 bits: below the CNSA 1.0 minimum (p. 7), but RSA is not among the advisory's examples to check for (p. 1), and 2K may be required for legacy support (p. 2, footnote 3)"
 severity = "note"
-source = "CNSA 1.0 (not among the advisory's examples as reported)"
-page = "unverified"
+source = "NSA PP-26-4956, Table II (CNSA 1.0): RSA minimum 3072-bit modulus; action 3 and footnote 3"
+page = "7; 2"
+tags = ["below CNSA 1.0 minimum (p. 7)", "not an advisory example (p. 1)", "2K allowed for legacy (p. 2)"]
 match = { key_family = ["rsa"], rsa_bits_below = 3072 }
 
 # Applies to chains a server sends (collector P3). Inert for device records.

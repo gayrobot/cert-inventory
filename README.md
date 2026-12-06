@@ -52,9 +52,9 @@ Each certificate gets one of four verdicts:
 
 | verdict | meaning |
 |---|---|
-| flag | the key algorithm is outside the list the advisory says to inventory against |
+| flag | the key algorithm is one the advisory names as an example to check for (p. 1), or a Chrome rule matched (tagged) |
 | unknown | the tool couldn't tell (unrecognised algorithm, unnamed curve, missing field). Listed for review, never counted as not flagged |
-| note | worth knowing, not among the advisory's examples as reported (RSA below 3072 bits) |
+| note | outside the advisory's CNSA 1.0 table (p. 7) but not among its examples (p. 1): RSA below 3072 bits |
 | not flagged | no rule in `rules.toml` matched |
 
 Try it on the simulated fixture:
@@ -65,15 +65,27 @@ python3 -m cert_inventory osquery tests/fixtures/osquery/macos_sample.json
 
 ## Rules
 
-`rules.toml` holds every rule as data, with its source. Until the advisory PDF
-has been read, every advisory rule says `page = "unverified"`.
+`rules.toml` holds every rule as data, with its source and the advisory page it
+comes from (NSA PP-26-4956, December 2026, Ver 1.0; the PDF's sha256 is in the
+file).
 
 | rule | severity | source |
 |---|---|---|
-| Elliptic curve other than P-384 or P-521 | flag | advisory, inventory action |
-| EdDSA | flag | advisory, inventory action |
-| DSA | flag | advisory, inventory action |
-| RSA below 3072 bits | note | CNSA 1.0; not among the advisory's examples as reported |
+| Elliptic curve other than P-384 or P-521 | flag | advisory p. 1, action 1 |
+| EdDSA | flag | advisory p. 1, action 1 |
+| DSA | flag | advisory p. 1, action 1 |
+| RSA below 3072 bits | note, tagged with the reason | advisory p. 7, Table II (CNSA 1.0 minimum 3072); not among the p. 1 examples; p. 2 allows 2K roots for legacy support |
+
+Why RSA below 3072 is a note and not a flag: it is below the CNSA 1.0 minimum
+in the advisory's Table II (p. 7), but page 1's examples of what to check for
+don't name RSA, and page 2 says 2K "may be required for legacy support in
+certain instances". Each note carries those three reasons as tags.
+
+Page 1 also names deprecated Diffie-Hellman groups and pairing-based
+cryptography. Neither has a rule: a certificate key of either kind isn't
+recognised, so it is reported as unknown and listed for review. Page 1 leaves
+P-521 out of its examples, while Table II (p. 7) lists only P-384; the rules
+follow page 1.
 | CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
 | CA key on P-256 in a device keychain, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15" | Chrome post; Chrome Root Store snapshot |
 | CA key on P-256 in a device keychain, not in the Chrome Root Store | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
@@ -124,10 +136,11 @@ characters are stripped before anything is printed.
 
 ## Why
 
-On 2026-12-02 the NSA published advisory PP-26-4956, "Immediate Actions to Push
-Toward Post-Quantum". Its first action is an inventory of where cryptography is
-used, internal systems included, flagging algorithms not approved in CNSA 2.0 or
-CNSA 1.0. Certificates are one part of that inventory, and the part an IT team
+In December 2026 the NSA published Cybersecurity Advisory PP-26-4956,
+"Immediate Actions to Push Toward Post-Quantum". Its first action (p. 1) is an
+inventory of where cryptography is used, internet-facing and internal systems
+alike, "particularly checking for algorithms not approved in CNSA 2.0 or CNSA
+1.0". Certificates are one part of that inventory, and the part an IT team
 usually owns: device and Wi-Fi identities, internal CAs, code signing.
 
 On 2026-12-03 the Chrome Security Team said Chrome intends to stop trusting CA
@@ -138,15 +151,18 @@ That date is one rule inside this tool, not its purpose.
 ## What this tool never claims
 
 - **Flagged does not mean broken or vulnerable.** It means the certificate's
-  algorithm is outside the list the advisory says to inventory against.
+  key uses an algorithm the advisory names as one to check for, or a Chrome
+  rule matched.
 - **Not flagged does not mean safe.** It means no rule in `rules.toml` matched.
 - **Device, Wi-Fi and code-signing certificates do not stop working on
   2027-03-15.** Chrome's change is about HTTPS server chains that Chrome
   validates. Those other certificates are in this inventory because of the
   advisory, not because of Chrome's date.
-- **Companies are not bound by the advisory.** It is addressed to owners,
-  operators and vendors of National Security Systems. It is used here as a
-  well-sourced checklist.
+- **Nothing here says companies are bound by the advisory.** The PDF speaks
+  to "organizations" (p. 1), says CNSA 2.0 is the guidance specific to national
+  security systems (footnote 1, p. 1), and names National Security Systems,
+  Department of War and Defense Industrial Base systems in its Purpose section
+  (p. 7). It is used here as a well-sourced checklist.
 - **Nothing here says why the advisory was issued.**
 
 ## Real, simulated, assumed
@@ -159,9 +175,9 @@ That date is one rule inside this tool, not its purpose.
 - **Simulated:** test certificates generated locally with `example.test` names,
   the hand-written fixture output in `tests/fixtures/`, and the chains the tests
   serve on loopback.
-- **Assumed:** the advisory's flag list as press write-ups report it, until the
-  PDF has been read and `rules.toml` corrected against it. Also assumed: whether
-  Chrome's cutoff covers privately installed roots. The post says sites must act
+- **Read from the source:** the advisory PDF (Ver 1.0, all seven pages);
+  each advisory rule in `rules.toml` cites its page.
+- **Assumed:** whether Chrome's cutoff covers privately installed roots. The post says sites must act
   to stay "trusted by default" and says nothing more, so rules about private
   roots are tagged "unknown".
 
