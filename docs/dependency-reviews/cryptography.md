@@ -24,10 +24,12 @@ uses it to generate throwaway `example.test` PKI on loopback.
 ## Where it is imported
 
 Only `cert_inventory/x509util.py`, `cert_inventory/rootstore.py`,
-`cert_inventory/collectors/server.py` and `scripts/update_root_store.py`. The
-CLI imports the server collector lazily, only when a host is named. A test
-checks that importing the CLI does not import `cryptography`, so the device
-collector still runs with nothing installed.
+`cert_inventory/collectors/server.py`, `cert_inventory/collectors/files.py`
+and `scripts/update_root_store.py`. The files collector parses PEM and DER
+certificate files with the same `x509util` code. The CLI imports each of those
+collectors lazily, only when a host or certificate file is named. Tests check
+that importing the CLI, and an osquery run, do not import `cryptography`, so
+the osquery collector still runs with nothing installed.
 
 ## Footprint
 

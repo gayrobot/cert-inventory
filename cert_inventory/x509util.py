@@ -1,7 +1,7 @@
 """Certificate fields from DER, through the `cryptography` package.
 
-Imported only by the server collector and the root-store script, so the device
-collector keeps working with no dependency installed. Certificates are never
+Imported only by the server and files collectors and the root-store script, so
+the osquery collector keeps working with no dependency installed. Certificates are never
 parsed by hand.
 """
 

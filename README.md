@@ -5,48 +5,103 @@ already holds and marks the ones whose key or signing algorithm falls outside
 the list a post-quantum cryptography inventory checks against.
 
 ```
-collectors  ->  records  ->  rules.toml  ->  report (table, JSON)
+inputs (certificate files, osquery output, servers)  ->  records  ->  rules.toml  ->  report
 ```
 
-Status: early. Two collectors: device keychains through osquery's
-`certificates` table (from saved output), and the TLS chains servers send, for
-hosts you name.
+The tool doesn't collect anything from a Mac by itself. It reads certificates
+you hand it, in one of three forms, and reports on all of them together:
+
+| input | what it is | how you get it |
+|---|---|---|
+| `files` | PEM or DER certificate files | exported from the device by its own tools, an MDM, or anything else |
+| `osquery` | saved JSON from osquery's `certificates` table | `osqueryi` on the device, or a Fleet report |
+| `server` | the TLS chain a server sends | the tool connects to the hosts you name |
+
+Certificate files are the default: every OS can export them with what it
+ships, so you don't need osquery. osquery is one optional source among others.
+
+Status: early. Tested on simulated certificates and on one macOS 27.2 VM.
 
 ## Run it
 
-Needs Python 3.11 or later and nothing else (macOS's built-in `python3` is 3.9;
-use Homebrew's or `uv run`). Nothing is installed and nothing on the machine is
-changed: the tool reads a file.
+Two machines may be involved. **The device** is the Mac (or other machine)
+whose certificates you want to inventory. You export its certificates there
+and copy the file off. **Your workstation** is where you run this tool on that
+file. They can be the same machine. Neither one is changed: exporting reads a
+keychain, and the tool reads a file.
 
-1. On the Mac to inventory, with osquery installed, save the query's output:
+### 1. On the device: export its certificates
 
-   ```bash
-   osqueryi --json "$(grep -v '^--' queries/certificates.sql)" > certs.json
-   ```
+macOS, with nothing installed (read-only; prints every certificate in the
+keychain as PEM):
 
-   Or, in Fleet, add `queries/fleet/certificates.yml` to your GitOps repo (it
-   holds the same SQL as a report), or run the SQL as a live query, and export
-   the results as JSON. The Fleet file follows Fleet's GitOps docs for v4.96.0
-   but hasn't been applied to a live Fleet server yet.
+```bash
+security find-certificate -a -p /Library/Keychains/System.keychain > system.pem
+security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain > roots.pem
+```
 
-2. Read it:
+Linux: most distributions already keep their CA bundle as one PEM file, such as
+`/etc/ssl/certs/ca-certificates.crt`. Copy it.
 
-   ```bash
-   python3 -m cert_inventory osquery certs.json
-   ```
+Anything else that hands you `.pem`, `.crt`, `.cer` or `.der` files works too:
+an MDM's certificate export, a CA's issued-certificate archive, a code-signing
+certificate.
 
-   Add `--json` for machine-readable output, `--host NAME` to label the host,
-   `--rules PATH` to use another rules file.
+These export commands haven't been run in the test VM yet, and they may not
+read the same keychains osquery reads (see "What osquery sees on a Mac").
 
-3. Add servers to the same report, public or internal, by naming them:
+### 2. On your workstation: read the files
 
-   ```bash
-   python3 -m cert_inventory osquery certs.json --server intranet.example.test --server vpn.example.test:8443
-   ```
+```bash
+uv run python -m cert_inventory files system.pem roots.pem --host mac01
+```
 
-   Or servers alone: `python3 -m cert_inventory server intranet.example.test`.
-   The server collector needs Python 3.13 and `cryptography` (`uv sync`, then
-   `uv run python -m cert_inventory ...`). The device collector needs neither.
+`uv run` uses the pinned Python 3.13 and installs `cryptography` (the only
+dependency, used to parse certificates) into `.venv` in this folder. Add
+`--json` for machine-readable output, `--rules PATH` for another rules file.
+Without `--host`, each file's name is the host label.
+
+Try it on the simulated osquery fixture in this repo:
+
+```bash
+uv run python -m cert_inventory osquery tests/fixtures/osquery/macos_sample.json
+```
+
+### 3. Add servers, public or internal, by naming them
+
+```bash
+uv run python -m cert_inventory files system.pem --server intranet.example.test --server vpn.example.test:8443
+```
+
+Or servers alone: `uv run python -m cert_inventory server intranet.example.test`.
+
+### If you already run osquery or Fleet
+
+Save the output of [`queries/certificates.sql`](queries/certificates.sql) as
+JSON on the device and read it the same way:
+
+```bash
+osqueryi --json "$(grep -v '^--' queries/certificates.sql)" > certs.json
+```
+
+```bash
+uv run python -m cert_inventory osquery certs.json
+```
+
+In Fleet, run the same SQL as a live query and export the results as JSON, or
+add [`queries/fleet/certificates.yml`](queries/fleet/certificates.yml) to your
+GitOps repo as a report. That file follows Fleet's v4.96.0 docs but hasn't
+been applied to a live Fleet server yet.
+
+The osquery input needs only Python 3.11 or later, with no packages, so
+`python3 -m cert_inventory osquery certs.json` works without `uv` (macOS's
+built-in `python3` is 3.9; use Homebrew's).
+
+All three inputs combine into one report: `files`, `osquery` and `server` each
+take the other two as repeatable `--files`, `--osquery` and `--server`
+options.
+
+### Verdicts
 
 Each certificate gets one of four verdicts:
 
@@ -75,6 +130,9 @@ file).
 | EdDSA | flag | advisory p. 1, action 1 |
 | DSA | flag | advisory p. 1, action 1 |
 | RSA below 3072 bits | note, tagged with the reason | advisory p. 7, Table II (CNSA 1.0 minimum 3072); not among the p. 1 examples; p. 2 allows 2K roots for legacy support |
+| CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
+| CA key on P-256 in a device store, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15" | Chrome post; Chrome Root Store snapshot |
+| CA key on P-256 in a device store, not in the Chrome Root Store | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
 
 Why RSA below 3072 is a note and not a flag: it is below the CNSA 1.0 minimum
 in the advisory's Table II (p. 7), but page 1's examples of what to check for
@@ -86,13 +144,12 @@ cryptography. Neither has a rule: a certificate key of either kind isn't
 recognised, so it is reported as unknown and listed for review. Page 1 leaves
 P-521 out of its examples, while Table II (p. 7) lists only P-384; the rules
 follow page 1.
-| CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
-| CA key on P-256 in a device keychain, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15" | Chrome post; Chrome Root Store snapshot |
-| CA key on P-256 in a device keychain, not in the Chrome Root Store | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
 
-"In the Chrome Root Store" means the device's certificate has the same SHA-1
-fingerprint as one of the snapshot's 95 trust anchors. A re-issued copy of a
-store root with the same key doesn't match, and gets the second tag; the verdict
+"Device store" means a certificate read from a device, through a certificate
+file or osquery; both get the same rules. "In the Chrome Root Store" means the
+certificate has the same SHA-1 fingerprint as one of the snapshot's 95 trust
+anchors. A re-issued copy of a store root with the same key doesn't match, and
+gets the "unknown for private roots" tag; the verdict
 is a flag either way. On the macOS 27.2 VM, Amazon Root CA 3 and GlobalSign ECC
 Root CA - R4 match; Trustwave Global ECC P256 is in Apple's store but not
 Chrome's.
@@ -172,6 +229,9 @@ That date is one rule inside this tool, not its purpose.
   (`tests/fixtures/vm/`, `docs/p2-osquery-findings.md`).
   TLS handshakes to hostnames the user names, when you run the server
   collector. The Chrome Root Store snapshot, taken from Chromium's source.
+- **Not yet run for real:** the `security find-certificate` and Linux bundle
+  exports above. The files collector itself is tested on generated
+  certificates only.
 - **Simulated:** test certificates generated locally with `example.test` names,
   the hand-written fixture output in `tests/fixtures/`, and the chains the tests
   serve on loopback.
