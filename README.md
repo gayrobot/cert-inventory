@@ -21,7 +21,7 @@ changed: the tool reads a file.
 1. On the Mac to inventory, with osquery installed, save the query's output:
 
    ```bash
-   osqueryi --json "$(cat queries/certificates.sql)" > certs.json
+   osqueryi --json "$(grep -v '^--' queries/certificates.sql)" > certs.json
    ```
 
    Or, in Fleet, add `queries/fleet/certificates.yml` to your GitOps repo (it
