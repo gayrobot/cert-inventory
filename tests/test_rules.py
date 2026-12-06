@@ -10,7 +10,7 @@ BASE: dict[str, Any] = {
     "label": "l",
     "severity": "flag",
     "source": "s",
-    "page": "unverified",
+    "page": "1",
     "match": {"key_family": ["ec"]},
 }
 
@@ -104,3 +104,21 @@ def test_unknown_ca_flag_makes_ca_rule_unknown() -> None:
 def test_known_non_ca_overrides_unknown() -> None:
     # A definite "no" on one matcher wins over "unknown" on another.
     assert evaluate_rule(P256_CA, rec(KeyInfo("ec", None, None), is_ca=False)) is False
+
+
+def test_shipped_advisory_rules_cite_a_pdf_page() -> None:
+    import re
+    from pathlib import Path
+
+    from cert_inventory.rules import load_rules
+
+    rules = load_rules(Path(__file__).resolve().parent.parent / "rules.toml")
+    advisory = [r for r in rules if r.source.startswith("NSA PP-26-4956")]
+    assert {r.id for r in advisory} == {"ec-curve-outside-list", "eddsa", "dsa", "rsa-below-3072"}
+    for r in advisory:
+        # PDF pages 1-7, e.g. "1" or "7; 2".
+        assert re.fullmatch(r"[1-7](; [1-7])*", r.page), (r.id, r.page)
+    by_id = {r.id: r for r in rules}
+    assert by_id["ec-curve-outside-list"].match["curve_not_in"] == ["P-384", "P-521"]
+    assert by_id["rsa-below-3072"].severity == "note"
+    assert by_id["rsa-below-3072"].match["rsa_bits_below"] == 3072

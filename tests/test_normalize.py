@@ -55,3 +55,11 @@ def test_rsa_bad_size_is_unknown(param: str) -> None:
     assert key.family == "rsa"
     assert key.bits is None
     assert key.problem
+
+
+@pytest.mark.parametrize(
+    "alg", ["dhpublicnumber", "1.2.840.10046.2.1", "dhKeyAgreement", "ML-DSA-87"]
+)
+def test_keys_with_no_rule_are_unknown(alg: str) -> None:
+    # Advisory p. 1 names DH groups; no rule covers them, so they must fail closed.
+    assert normalize_key(alg, "2048").family == "unknown"

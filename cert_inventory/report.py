@@ -15,9 +15,9 @@ from cert_inventory.sanitize import clean, pad
 VERDICT_ORDER = {"flag": 0, "unknown": 1, "note": 2, "not flagged": 3}
 
 LEGEND = (
-    "flag: algorithm outside the list the advisory says to inventory against. "
-    "It is not a finding of weakness.\n"
-    "note: worth knowing; not among the advisory's examples as reported.\n"
+    "flag: an algorithm the advisory names as an example to check for (p. 1), "
+    "or a tagged Chrome rule. It is not a finding of weakness.\n"
+    "note: outside the advisory's CNSA 1.0 table (p. 7), not among its examples (p. 1).\n"
     "unknown: the tool couldn't tell. Listed for review, never counted as not flagged.\n"
     "not flagged: no rule matched. It is not a clearance."
 )
