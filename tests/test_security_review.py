@@ -263,3 +263,65 @@ def test_no_chain_returned_is_empty_list(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(server, "_context", lambda ciphers: FakeCtx())
     monkeypatch.setattr(socket, "create_connection", lambda *a, **k: FakeRaw())
     assert server.fetch_chain(server.Target("example.test", 443), None, 1) == []
+
+
+# 9. Audit follow-ups (2026-12-06).
+@pytest.mark.parametrize("mark", ["⃝", "҉", "์", "็"])
+def test_marks_with_combining_class_zero_are_capped(mark: str) -> None:
+    out = clean("e" + mark * 50 + "x")
+    assert out == "e" + mark * 2 + "x"
+    assert width("e" + mark) == 1
+
+
+@pytest.mark.parametrize("mark", ["͏", "️", "︀", "᠋", "᠏", "឴", "\U000e0100"])
+def test_default_ignorable_marks_are_dropped(mark: str) -> None:
+    assert clean(f"a{mark}b") == "ab"
+
+
+def test_mark_flood_row_stays_within_budget() -> None:
+    rec = osquery.row_to_record(_row("A" + "์" * 60), "h")
+    lines = render_table(evaluate([rec], RULES)).splitlines()
+    header = next(line for line in lines if line.startswith("verdict"))
+    row = next(line for line in lines if "A์" in line)
+    assert width(row) <= width(header) + 2
+
+
+@pytest.mark.parametrize(
+    ("kind", "suffix", "content"),
+    [("osquery", ".json", "{}"), ("files", ".pem", "-----BEGIN CERTIFICATE-----\ngarbage\n")],
+)
+def test_input_error_file_name_is_cleaned_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str, suffix: str, content: str
+) -> None:
+    path = tmp_path / f"x\x1b[2J\nforged 0 flag{suffix}"
+    path.write_text(content)
+    assert main([kind, str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "\x1b" not in err
+    assert err.count("\n") == 1 and err.endswith("\n")
+    assert "forged 0 flag" in err
+
+
+def test_same_leaf_with_different_intermediates_keeps_both_chains(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests import pki
+
+    _r, inter, leaf = pki.chain("p384", "Same")
+    p256_ca = pki.issue("Test Extra P256 CA", pki.new_key("p256"))
+
+    def fake_fetch(target: server.Target, ciphers: str | None, timeout: float) -> list[bytes]:
+        if ciphers is None:  # default probe
+            return [leaf.der(), inter.der(), p256_ca.der()]
+        if "ECDSA" in ciphers:
+            return [leaf.der(), inter.der()]
+        raise ConnectionResetError
+
+    monkeypatch.setattr(server, "fetch_chain", fake_fetch)
+    store = Snapshot("t", "0" * 40, "2026-12-05", ())
+    result = server.collect(server.Target("example.test", 443), store)
+    assert len(result.chains) == 2
+    assert any("same leaf as an earlier probe, different chain" in n for n in result.notes)
+    evals = evaluate([r for ch in result.chains for r in ch.records], RULES)
+    extra = [e for e in evals if e.record.common_name == "Test Extra P256 CA"]
+    assert extra and "chrome-p256-ca-served" in {r.id for r in extra[0].matched}

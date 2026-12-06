@@ -299,6 +299,7 @@ def build_chain(target: Target, probe: str, ders: list[bytes], store: Snapshot) 
 
 def collect(target: Target, store: Snapshot, timeout: float = 10.0) -> HostResult:
     result = HostResult(target, [])
+    seen: set[tuple[bytes, ...]] = set()
     seen_leaves: set[bytes] = set()
     refused: list[str] = []
     for probe, ciphers in PROBES:
@@ -315,8 +316,13 @@ def collect(target: Target, store: Snapshot, timeout: float = 10.0) -> HostResul
             result.error = f"couldn't connect: {exc.__class__.__name__}"
             result.notes.extend(refused)
             return result
-        if not ders or ders[0] in seen_leaves:
+        # Skip only an identical chain. The same leaf with different
+        # intermediates is kept, so every certificate served gets a row.
+        if not ders or tuple(ders) in seen:
             continue
+        if ders[0] in seen_leaves:
+            result.notes.append(f"{probe}: same leaf as an earlier probe, different chain")
+        seen.add(tuple(ders))
         seen_leaves.add(ders[0])
         result.chains.append(build_chain(target, probe, ders, store))
 
