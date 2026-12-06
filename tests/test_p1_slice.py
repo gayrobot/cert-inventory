@@ -64,7 +64,7 @@ def test_ed25519_is_flagged(evals: dict[str, Evaluation]) -> None:
 
 
 def test_rsa_4096_root_is_not_flagged(evals: dict[str, Evaluation]) -> None:
-    assert evals["Test RSA-4096 Root CA"].verdict == "not flagged"
+    assert evals["Apple Platform TLS RSA Root CA - G1"].verdict == "not flagged"
 
 
 def test_served_chain_rule_is_inert_for_device_records(evals: dict[str, Evaluation]) -> None:

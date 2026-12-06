@@ -1,0 +1,42 @@
+# Fleet GitOps report (Fleet's newer name for a saved query) for cert-inventory.
+#
+# Shape: a GitOps "lib" file, a YAML list of report objects with no wrapper
+# key. Reference it from default.yml or fleets/<name>.yml:
+#
+#   reports:
+#     - path: ../lib/certificates.yml
+#
+# Format source: https://fleetdm.com/docs/configuration/yaml-files (read
+# 2026-12-05; the page names no version). Target: Fleet v4.96.0, the version
+# the endpoint lab pins. Not applied to a live Fleet yet: see
+# docs/p2-osquery-findings.md, "Fleet GitOps".
+#
+# Fleet's docs show no way to point `query:` at a .sql file, so the SQL is
+# inline. It must stay identical to queries/certificates.sql (a test checks).
+#
+# Read only: the certificates table reads keychain files. Nothing here changes
+# a host.
+- name: cert-inventory certificates
+  description: >-
+    All certificates osquery reads from the host's keychains, for
+    cert-inventory to compare against rules.toml.
+  query: |
+    SELECT
+      common_name,
+      subject,
+      issuer,
+      ca,
+      self_signed,
+      not_valid_before,
+      not_valid_after,
+      signing_algorithm,
+      key_algorithm,
+      key_strength,
+      key_usage,
+      sha1,
+      path
+    FROM certificates;
+  platform: darwin
+  interval: 86400
+  observer_can_run: true
+  automations_enabled: false
