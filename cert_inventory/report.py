@@ -49,7 +49,7 @@ def _sorted(evals: list[Evaluation]) -> list[Evaluation]:
     return sorted(evals, key=lambda e: (VERDICT_ORDER[e.verdict], e.record.common_name.lower()))
 
 
-def render_table(evals: list[Evaluation]) -> str:
+def render_table(evals: list[Evaluation], servers: list[dict[str, Any]] | None = None) -> str:
     lines: list[str] = []
     header = "  ".join(c.ljust(w) for c, w in zip(COLUMNS, WIDTHS, strict=True)).rstrip()
     lines.append(header)
@@ -64,6 +64,23 @@ def render_table(evals: list[Evaluation]) -> str:
     lines.append(
         f"{len(evals)} certificates: " + ", ".join(f"{counts.get(v, 0)} {v}" for v in VERDICT_ORDER)
     )
+
+    if servers:
+        lines.append("")
+        lines.append("Served chains (the connection does not verify them):")
+        for host in servers:
+            lines.append(f"  {clean(host['host'], 80)}")
+            if host["error"]:
+                lines.append(f"    error: {clean(host['error'], 120)}")
+            for ch in host["chains"]:
+                lines.append(
+                    f"    {clean(ch['probe'], 40)}: {ch['certificates']} certificates, "
+                    f"{clean(ch['root_status'], 100)}"
+                )
+                for note in ch["notes"]:
+                    lines.append(f"      - {clean(note, 140)}")
+            for note in host["notes"]:
+                lines.append(f"    - {clean(note, 140)}")
 
     review = [e for e in _sorted(evals) if e.verdict == "unknown" or e.record.problems]
     if review:
@@ -82,7 +99,7 @@ def render_table(evals: list[Evaluation]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def to_json(evals: list[Evaluation]) -> str:
+def to_json(evals: list[Evaluation], servers: list[dict[str, Any]] | None = None) -> str:
     def rule_obj(r: Rule) -> dict[str, Any]:
         return {
             "id": r.id,
@@ -122,4 +139,7 @@ def to_json(evals: list[Evaluation]) -> str:
                 "problems": list(rec.problems),
             }
         )
-    return json.dumps({"certificates": items}, ensure_ascii=True, indent=2) + "\n"
+    doc: dict[str, Any] = {"certificates": items}
+    if servers is not None:
+        doc["servers"] = servers
+    return json.dumps(doc, ensure_ascii=True, indent=2) + "\n"
