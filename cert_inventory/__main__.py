@@ -19,7 +19,14 @@ from cert_inventory.record import Record
 from cert_inventory.report import render_table, to_json
 from cert_inventory.rules import RulesError, evaluate, load_rules
 from cert_inventory.sanitize import clean
-from cert_inventory.storeindex import DEFAULT_SNAPSHOT, StoreIndexError, annotate, load_index
+from cert_inventory.storeindex import (
+    DEFAULT_SNAPSHOT,
+    SnapshotData,
+    StoreIndexError,
+    annotate,
+    load_index,
+    read_snapshot,
+)
 
 DEFAULT_RULES = Path(__file__).resolve().parent.parent / "rules.toml"
 
@@ -84,7 +91,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _servers(
-    targets: list[str], root_store: Path | None, timeout: float
+    targets: list[str], snap: SnapshotData, timeout: float
 ) -> tuple[list[Record], list[dict[str, Any]], bool]:
     if sys.version_info < (3, 13):
         raise RuntimeError("the server collector needs Python 3.13 or later")
@@ -95,7 +102,8 @@ def _servers(
         raise RuntimeError(f"the server collector needs `cryptography` ({exc})") from exc
 
     parsed = [server.parse_target(t) for t in targets]
-    store = load_snapshot(root_store or DEFAULT_SNAPSHOT)
+    # The same bytes the index was built from: the file is read once.
+    store = load_snapshot(snap=snap)
     records: list[Record] = []
     summaries: list[dict[str, Any]] = []
     failed = False
@@ -148,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        index = load_index(args.root_store or DEFAULT_SNAPSHOT)
+        snap = read_snapshot(args.root_store or DEFAULT_SNAPSHOT)
+        index = load_index(snap=snap)
     except StoreIndexError as exc:
         print(f"root store: {_err(exc)}", file=sys.stderr)
         return 2
@@ -181,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
     if targets:
         try:
-            served, summaries, failed = _servers(targets, args.root_store, args.timeout)
+            served, summaries, failed = _servers(targets, snap, args.timeout)
         except (RuntimeError, ValueError) as exc:
             print(f"server: {_err(exc)}", file=sys.stderr)
             return 2

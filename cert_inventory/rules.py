@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from cert_inventory.normalize import CURVE_BITS
+from cert_inventory.readfile import read_bounded
 from cert_inventory.record import Record
 
 Severity = Literal["flag", "note"]
@@ -31,6 +32,10 @@ MATCH_KEYS = {
     "source_kind",
     "in_chrome_root_store",
 }
+
+
+# A rules file is a few kilobytes.
+MAX_RULES_BYTES = 1024 * 1024
 
 
 class RulesError(ValueError):
@@ -80,6 +85,10 @@ def _check_match(match: Any, where: str) -> dict[str, Any]:
     for key in ("key_family", "curve_in", "curve_not_in", "source_kind"):
         if key in match:
             values = _str_list(match[key], f"{where}.{key}")
+            if not values:
+                # An empty list makes the matcher always false (or, for
+                # curve_not_in, always true), which quietly disables a rule.
+                raise RulesError(f"{where}.{key}: must list at least one value")
             allowed = {
                 "key_family": KEY_FAMILIES,
                 "source_kind": SOURCE_KINDS,
@@ -94,6 +103,8 @@ def _check_match(match: Any, where: str) -> dict[str, Any]:
         isinstance(match["rsa_bits_below"], int) and not isinstance(match["rsa_bits_below"], bool)
     ):
         raise RulesError(f"{where}.rsa_bits_below: expected an integer")
+    if "rsa_bits_below" in match and match["rsa_bits_below"] <= 0:
+        raise RulesError(f"{where}.rsa_bits_below: must be greater than zero")
     for key in ("is_ca", "in_chrome_root_store"):
         if key in match and not isinstance(match[key], bool):
             raise RulesError(f"{where}.{key}: expected true or false")
@@ -145,8 +156,8 @@ def parse_rules(data: dict[str, Any]) -> list[Rule]:
 
 def load_rules(path: Path) -> list[Rule]:
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        data = tomllib.loads(read_bounded(path, MAX_RULES_BYTES).decode("utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
         raise RulesError(f"{path}: {exc}") from exc
     return parse_rules(data)
 
