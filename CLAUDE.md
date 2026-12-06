@@ -11,7 +11,7 @@
 - Fail closed: an unrecognised algorithm or parameter is reported as unknown and
   listed for review, never counted as not flagged.
 - Standard library first. The only runtime dependency is `cryptography`, for
-  the server collector, imported lazily (a test checks the device path never
+  the server and files collectors, imported lazily (a test checks the osquery path never
   imports it). Review in `docs/dependency-reviews/`. Certificates are never
   parsed by hand.
 - `data/chrome_root_store.json` is made by `scripts/update_root_store.py` from

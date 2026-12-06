@@ -1,11 +1,12 @@
 """Command line.
 
-    python3 -m cert_inventory osquery FILE... [--server HOST]...
-    python3 -m cert_inventory server HOST... [--osquery FILE]...
+    python3 -m cert_inventory files FILE... [--osquery FILE]... [--server HOST]...
+    python3 -m cert_inventory osquery FILE... [--files FILE]... [--server HOST]...
+    python3 -m cert_inventory server HOST... [--files FILE]... [--osquery FILE]...
 
-Both produce one report. The device collector needs only the standard library
-(Python 3.11+). The server collector needs Python 3.13 and `cryptography`,
-and is imported only when a host is named.
+Every form produces one report. The osquery collector needs only the standard
+library (Python 3.11+). The files collector needs `cryptography`; the server
+collector needs it and Python 3.13. Each is imported only when used.
 """
 
 import argparse
@@ -30,32 +31,44 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = p.add_subparsers(dest="collector", required=True)
 
+    fl = sub.add_parser("files", help="certificate files: PEM (one or many) or DER")
+    fl.add_argument(
+        "files", nargs="+", type=Path, metavar="FILE", help="one file per host, or per store"
+    )
+
     oq = sub.add_parser(
         "osquery", help="saved `osqueryi --json` output of queries/certificates.sql"
     )
-    oq.add_argument("files", nargs="+", type=Path, help="one JSON file per host")
-    oq.add_argument(
-        "--server",
-        action="append",
-        default=[],
-        metavar="HOST[:PORT]",
-        help="also inspect this server's TLS chains (repeatable)",
-    )
+    oq.add_argument("osquery", nargs="+", type=Path, metavar="FILE", help="one JSON file per host")
 
     sv = sub.add_parser("server", help="TLS chains served by the hosts you name")
-    sv.add_argument("targets", nargs="+", metavar="HOST[:PORT]", help="port defaults to 443")
-    sv.add_argument(
-        "--osquery",
-        action="append",
-        default=[],
-        type=Path,
-        metavar="FILE",
-        help="also read this saved osquery output (repeatable)",
-    )
+    sv.add_argument("server", nargs="+", metavar="HOST[:PORT]", help="port defaults to 443")
 
-    for sp in (oq, sv):
+    # Each form takes the other two inputs as repeatable options.
+    extra = {
+        "files": (Path, "FILE", "also read this certificate file (repeatable)"),
+        "osquery": (Path, "FILE", "also read this saved osquery output (repeatable)"),
+        "server": (str, "HOST[:PORT]", "also inspect this server's TLS chains (repeatable)"),
+    }
+    for name, sp in (("files", fl), ("osquery", oq), ("server", sv)):
+        for other, (kind, metavar, help_text) in extra.items():
+            if other != name:
+                sp.add_argument(
+                    f"--{other}",
+                    dest=other,
+                    action="append",
+                    default=[],
+                    type=kind,
+                    metavar=metavar,
+                    help=help_text,
+                )
+
+    for sp in (fl, oq, sv):
         sp.add_argument(
-            "--host", default=None, help="host label for osquery files without a hostname column"
+            "--host",
+            default=None,
+            help="host label for input files (default: the file name; an osquery "
+            "hostname column wins)",
         )
         sp.add_argument("--rules", type=Path, default=DEFAULT_RULES, help="rules file")
         sp.add_argument(
@@ -133,11 +146,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"root store: {exc}", file=sys.stderr)
         return 2
 
-    files: list[Path] = args.files if args.collector == "osquery" else args.osquery
-    targets: list[str] = args.targets if args.collector == "server" else args.server
+    cert_files: list[Path] = args.files
+    osquery_files: list[Path] = args.osquery
+    targets: list[str] = args.server
 
     records: list[Record] = []
-    for path in files:
+    if cert_files:
+        try:
+            from cert_inventory.collectors import files
+        except ImportError as exc:
+            print(f"input: the files collector needs `cryptography` ({exc})", file=sys.stderr)
+            return 2
+        for path in cert_files:
+            try:
+                records.extend(files.load(path, host=args.host or path.stem))
+            except files.InputError as exc:
+                print(f"input: {exc}", file=sys.stderr)
+                return 2
+    for path in osquery_files:
         try:
             records.extend(osquery.load(path, host=args.host or path.stem))
         except osquery.InputError as exc:

@@ -34,7 +34,7 @@
 #   curve_not_in    EC curve is none of these
 #   rsa_bits_below  RSA modulus smaller than this
 #   is_ca           certificate is (true) or isn't (false) a CA
-#   source_kind     any of: device-keychain, served-chain
+#   source_kind     any of: device-keychain (certificate files and osquery), served-chain
 #   in_chrome_root_store
 #                   the same certificate (by SHA-1) is a trust anchor in
 #                   data/chrome_root_store.json (true) or isn't (false);

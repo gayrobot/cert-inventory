@@ -1,5 +1,5 @@
-# One runtime dependency, cryptography, used by the server collector only
-# (docs/dependency-reviews/cryptography.md). The device collector imports
+# One runtime dependency, cryptography, used by the server and files collectors
+# only (docs/dependency-reviews/cryptography.md). The osquery collector imports
 # nothing outside the standard library.
 # Every package is an exact pin. uv.lock is committed and CI installs it with
 # `uv sync --locked`. A new package needs a review in docs/dependency-reviews/.
