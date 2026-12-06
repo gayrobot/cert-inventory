@@ -230,9 +230,11 @@ That date is one rule inside this tool, not its purpose.
   (`tests/fixtures/vm/`, `docs/p2-osquery-findings.md`).
   TLS handshakes to hostnames the user names, when you run the server
   collector. The Chrome Root Store snapshot, taken from Chromium's source.
-- **Not yet run for real:** the `security find-certificate` and Linux bundle
-  exports above. The files collector itself is tested on generated
-  certificates only.
+- **Real:** the two `security find-certificate` exports above, run in the same
+  VM. The files collector reads the same 156 certificates from them as osquery
+  does from those two keychains, with the same verdicts
+  (`tests/fixtures/vm/files/`, `tests/test_vm_file_exports.py`).
+- **Not yet run for real:** the Linux bundle export.
 - **Simulated:** test certificates generated locally with `example.test` names,
   the hand-written fixture output in `tests/fixtures/`, and the chains the tests
   serve on loopback.

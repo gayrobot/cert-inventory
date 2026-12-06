@@ -146,11 +146,38 @@ a YAML list of report objects, referenced from `default.yml` or
   - Which report keys are required, and their defaults (the docs defer to the "Create report" REST API page, which wasn't read).
   - Whether `logging` / `min_osquery_version` are accepted.
   - That this file applies cleanly. It wasn't run through `fleetctl gitops --dry-run`, which needs a Fleet server.
-- **SQL in a separate file:** the docs show no way to point `query:` at a `.sql` file. The SQL is inline in the YAML and must stay identical to `queries/certificates.sql`. A P1+ test could check the two match.
+- **SQL in a separate file:** the docs show no way to point `query:` at a `.sql` file. The SQL is inline in the YAML and must stay identical to `queries/certificates.sql`. `tests/test_p2_vm_capture.py` checks the two match.
 - The endpoint lab applies its queries in the older `fleetctl apply` form (`apiVersion: v1`, `kind: query`, `spec:` with `logging: snapshot`), which has worked live on v4.96.0. That's a fallback if the GitOps form fails.
+
+## Files collector on the same VM (2026-12-06)
+
+The README's two macOS export commands, run in `cert-inv-p2` through
+`tart exec` (no sudo, read-only):
+
+| Command | Exit | Certificates | sha256 of the output |
+|---|---|---|---|
+| `security find-certificate -a -p /Library/Keychains/System.keychain` | 0, empty stderr | 5 | `0227aba3…0beba` |
+| `security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain` | 0, empty stderr | 151 | `367b835d…14750` |
+
+The outputs are `tests/fixtures/vm/files/system.pem` and `roots.pem`. Read
+with the files collector on the host, they give the same 156 certificates
+(by SHA-1) as osquery's rows for those two keychains, with the same verdict and
+the same matched rules for every one: 4 flag, 42 note, 110 not flagged.
+`tests/test_vm_file_exports.py` checks this.
+
+One field differs. `com.apple.kerberos.kdc` and `com.apple.systemdefault`, the
+VM's own per-machine certificates, have no basic constraints extension.
+osquery reports `ca` as 0 for them; the files collector reports the CA flag
+as unknown, with a problem saying why. Their verdict is a note either way
+(RSA 2048).
+
+Eight of Apple's roots have a serial of zero (Starfield, Go Daddy, SECOM,
+HARICA), and cryptography 50 prints a deprecation warning while reading
+`roots.pem`. PR #12 hides it in the files collector, as the root store loader
+already did.
 
 ## Left as it was
 
-- `cert-inv-p2` is stopped, not deleted. The test certs are still in its System keychain. `savory-golden`, `savory-canary` and `savory-pilot` weren't touched.
+- `cert-inv-p2` is stopped, not deleted (again after the 2026-12-06 export run). The test certs are still in its System keychain. `savory-golden`, `savory-canary` and `savory-pilot` weren't touched.
 - The private keys are in the session scratchpad only, which is cleared on reboot.
 - gitleaks (`gitleaks dir tests/fixtures/vm`) found nothing in the captures.
