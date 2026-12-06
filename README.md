@@ -129,10 +129,10 @@ file).
 | Elliptic curve other than P-384 or P-521 | flag | advisory p. 1, action 1 |
 | EdDSA | flag | advisory p. 1, action 1 |
 | DSA | flag | advisory p. 1, action 1 |
-| RSA below 3072 bits | note, tagged with the reason | advisory p. 7, Table II (CNSA 1.0 minimum 3072); not among the p. 1 examples; p. 2 allows 2K roots for legacy support |
+| RSA below 3072 bits | note, tagged with the reason | advisory p. 7, Table II (CNSA 1.0 minimum 3072); not among the p. 1 examples; p. 2, footnote 3: 2K "may be required for legacy support" |
 | CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
-| CA key on P-256 in a device store, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15" | Chrome post; Chrome Root Store snapshot |
-| CA key on P-256 in a device store, not in the Chrome Root Store | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+| CA key on P-256 in a device store, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15, for Chrome's HTTPS use of this root" | Chrome post; Chrome Root Store snapshot |
+| CA key on P-256 in a device store, not in the Chrome Root Store | flag, "Chrome: post silent on roots not in its store" | Chrome post is silent on roots outside its store, private or public |
 
 Why RSA below 3072 is a note and not a flag: it is below the CNSA 1.0 minimum
 in the advisory's Table II (p. 7), but page 1's examples of what to check for
@@ -149,7 +149,7 @@ follow page 1.
 file or osquery; both get the same rules. "In the Chrome Root Store" means the
 certificate has the same SHA-1 fingerprint as one of the snapshot's 95 trust
 anchors. A re-issued copy of a store root with the same key doesn't match, and
-gets the "unknown for private roots" tag; the verdict
+gets the "post silent on roots not in its store" tag; the verdict
 is a flag either way. On the macOS 27.2 VM, Amazon Root CA 3 and GlobalSign ECC
 Root CA - R4 match; Trustwave Global ECC P256 is in Apple's store but not
 Chrome's.

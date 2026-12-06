@@ -126,5 +126,5 @@ def test_shipped_advisory_rules_cite_a_pdf_page() -> None:
     assert by_id["rsa-below-3072"].tags == (
         "below CNSA 1.0 minimum (p. 7)",
         "not an advisory example (p. 1)",
-        "2K allowed for legacy (p. 2)",
+        "2K may be required for legacy (p. 2, fn. 3)",
     )
