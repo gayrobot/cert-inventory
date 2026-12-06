@@ -24,8 +24,10 @@ changed: the tool reads a file.
    osqueryi --json "$(cat queries/certificates.sql)" > certs.json
    ```
 
-   Or run `queries/certificates.sql` as a live query in Fleet and export the
-   results as JSON.
+   Or, in Fleet, add `queries/fleet/certificates.yml` to your GitOps repo (it
+   holds the same SQL as a report), or run the SQL as a live query, and export
+   the results as JSON. The Fleet file follows Fleet's GitOps docs for v4.96.0
+   but hasn't been applied to a live Fleet server yet.
 
 2. Read it:
 
@@ -73,7 +75,15 @@ has been read, every advisory rule says `page = "unverified"`.
 | DSA | flag | advisory, inventory action |
 | RSA below 3072 bits | note | CNSA 1.0; not among the advisory's examples as reported |
 | CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
-| CA key on P-256 in a device keychain | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+| CA key on P-256 in a device keychain, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15" | Chrome post; Chrome Root Store snapshot |
+| CA key on P-256 in a device keychain, not in the Chrome Root Store | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+
+"In the Chrome Root Store" means the device's certificate has the same SHA-1
+fingerprint as one of the snapshot's 95 trust anchors. A re-issued copy of a
+store root with the same key doesn't match, and gets the second tag; the verdict
+is a flag either way. On the macOS 27.2 VM, Amazon Root CA 3 and GlobalSign ECC
+Root CA - R4 match; Trustwave Global ECC P256 is in Apple's store but not
+Chrome's.
 
 ## Server chains
 
@@ -141,7 +151,9 @@ That date is one rule inside this tool, not its purpose.
 
 ## Real, simulated, assumed
 
-- **Real:** osquery output from a macOS virtual machine (not yet: phase P2).
+- **Real:** osquery 5.24.1 output from a macOS 27.2 virtual machine, with three
+  test certificates installed in its System keychain
+  (`tests/fixtures/vm/`, `docs/p2-osquery-findings.md`).
   TLS handshakes to hostnames the user names, when you run the server
   collector. The Chrome Root Store snapshot, taken from Chromium's source.
 - **Simulated:** test certificates generated locally with `example.test` names,
@@ -152,6 +164,24 @@ That date is one rule inside this tool, not its purpose.
   Chrome's cutoff covers privately installed roots. The post says sites must act
   to stay "trusted by default" and says nothing more, so rules about private
   roots are tagged "unknown".
+
+## What osquery sees on a Mac
+
+From the P2 run (osquery 5.24.1, macOS 27.2):
+
+- It reads the System keychain, Apple's `SystemRootCertificates`, the legacy
+  `X509Anchors` file (mostly expired roots with md2, md5 and SHA-1 signatures,
+  so expect many notes from it) and `apsd.keychain`. Trust settings don't
+  matter: an untrusted certificate is still listed.
+- It does **not** read the data-protection keychains. Any certificate macOS
+  keeps only there is invisible to this tool.
+- **Not yet known:** whether it reads users' login keychains (the VM's was
+  empty), and where MDM-installed identity certificates land.
+- A few certificates appear under two paths. Each appearance is a row.
+
+On a stock macOS 27.2 VM, the tool flags four certificates: the P-256 test
+root and three public P-256 roots in Apple's store (Amazon Root CA 3,
+GlobalSign ECC Root CA R4, Trustwave Global ECC P256).
 
 ## Scope
 

@@ -9,6 +9,7 @@ from cert_inventory.__main__ import main
 from cert_inventory.collectors import osquery
 from cert_inventory.report import render_table, to_json
 from cert_inventory.rules import Evaluation, evaluate, load_rules
+from cert_inventory.storeindex import annotate, load_index
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures" / "osquery"
@@ -18,7 +19,8 @@ RULES = ROOT / "rules.toml"
 @pytest.fixture
 def evals() -> dict[str, Evaluation]:
     records = osquery.load(FIXTURES / "macos_sample.json", host="vm")
-    return {e.record.common_name: e for e in evaluate(records, load_rules(RULES))}
+    evaluated = evaluate(annotate(records, load_index()), load_rules(RULES))
+    return {e.record.common_name: e for e in evaluated}
 
 
 def ids(ev: Evaluation) -> set[str]:
@@ -64,7 +66,7 @@ def test_ed25519_is_flagged(evals: dict[str, Evaluation]) -> None:
 
 
 def test_rsa_4096_root_is_not_flagged(evals: dict[str, Evaluation]) -> None:
-    assert evals["Test RSA-4096 Root CA"].verdict == "not flagged"
+    assert evals["Apple Platform TLS RSA Root CA - G1"].verdict == "not flagged"
 
 
 def test_served_chain_rule_is_inert_for_device_records(evals: dict[str, Evaluation]) -> None:

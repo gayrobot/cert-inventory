@@ -37,6 +37,9 @@ class Record:
     fingerprint: str
     role: Role
     problems: tuple[str, ...] = field(default=())
+    # Same certificate (by SHA-1) as a Chrome Root Store anchor in the snapshot;
+    # None when not looked up or there is no fingerprint.
+    in_chrome_root_store: bool | None = None
 
 
 def derive_role(is_ca: bool | None, self_signed: bool | None, key_usage: str) -> Role:

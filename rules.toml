@@ -16,6 +16,10 @@
 #   rsa_bits_below  RSA modulus smaller than this
 #   is_ca           certificate is (true) or isn't (false) a CA
 #   source_kind     any of: device-keychain, served-chain
+#   in_chrome_root_store
+#                   the same certificate (by SHA-1) is a trust anchor in
+#                   data/chrome_root_store.json (true) or isn't (false);
+#                   unknown when the record has no fingerprint
 
 [[rule]]
 id = "ec-curve-outside-list"
@@ -61,12 +65,25 @@ page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
 tags = ["Chrome 2027-03-15"]
 match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["served-chain"] }
 
-# The post is silent on privately installed roots.
+# A P-256 root on a device that is also in Chrome's own store: the post's date
+# applies to it when Chrome uses it for HTTPS. The device's other uses of it
+# are not what the post is about.
+[[rule]]
+id = "chrome-p256-root-in-store-device"
+label = "CA key on P-256 in a device keychain, also a Chrome Root Store anchor"
+severity = "flag"
+source = "Chrome Security Team post, 2026-12-03; Chrome Root Store snapshot"
+page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
+tags = ["Chrome 2027-03-15"]
+match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["device-keychain"], in_chrome_root_store = true }
+
+# Not in Chrome's store (private, or trusted by Apple only). The post is
+# silent on privately installed roots.
 [[rule]]
 id = "chrome-p256-ca-device"
-label = "CA key on P-256 in a device keychain"
+label = "CA key on P-256 in a device keychain, not a Chrome Root Store anchor"
 severity = "flag"
 source = "Chrome Security Team post, 2026-12-03 (silent on private roots)"
 page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
 tags = ["Chrome: unknown for private roots"]
-match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["device-keychain"] }
+match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["device-keychain"], in_chrome_root_store = false }
