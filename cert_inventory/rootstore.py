@@ -5,8 +5,6 @@ scripts/update_root_store.py from one Chromium commit, run by hand in
 development. Nothing here fetches anything.
 """
 
-import base64
-import json
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +13,7 @@ from cryptography import x509
 from cryptography.utils import CryptographyDeprecationWarning
 
 from cert_inventory import x509util
+from cert_inventory.storeindex import SnapshotData, StoreIndexError, read_snapshot
 
 DEFAULT_SNAPSHOT = Path(__file__).resolve().parent.parent / "data" / "chrome_root_store.json"
 
@@ -56,17 +55,22 @@ class Snapshot:
         return [a for a in self.anchors if x509util.issued_by(cert, a.cert)]
 
 
-def load_snapshot(path: Path = DEFAULT_SNAPSHOT) -> Snapshot:
+def load_snapshot(path: Path = DEFAULT_SNAPSHOT, snap: SnapshotData | None = None) -> Snapshot:
+    """Parse the anchors. Pass the SnapshotData the index was built from to read the file once."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        snap = snap or read_snapshot(path)
+    except StoreIndexError as exc:
+        raise SnapshotError(str(exc)) from exc
+    data = snap.meta
+    try:
         anchors = []
-        for entry in data["anchors"]:
+        for entry, der in snap.anchors:
             with warnings.catch_warnings():
                 # Three anchors (Starfield G2, Go Daddy G2, SECOM RootCA2) have a
                 # serial of zero, which cryptography 50 warns about. A future
                 # release will refuse them; the load then fails closed.
                 warnings.simplefilter("ignore", CryptographyDeprecationWarning)
-                cert = x509.load_der_x509_certificate(base64.b64decode(entry["der_b64"]))
+                cert = x509.load_der_x509_certificate(der)
             anchors.append(Anchor(cert, x509util.fields(cert), str(entry.get("constraints", ""))))
         return Snapshot(
             source=str(data["source"]),

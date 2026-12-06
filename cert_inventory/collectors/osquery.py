@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from cert_inventory.normalize import normalize_key
+from cert_inventory.readfile import ReadError, read_bounded
 from cert_inventory.record import Record, derive_role
 
 COLLECTOR = "osquery"
@@ -96,12 +97,14 @@ def row_to_record(row: dict[str, Any], host: str) -> Record:
 def load(path: Path, host: str = "unknown host") -> list[Record]:
     """Read one saved osquery JSON file into records."""
     try:
-        if path.stat().st_size > MAX_BYTES:
-            raise InputError(f"{path}: larger than {MAX_BYTES // (1024 * 1024)} MB")
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError) as exc:
-        if isinstance(exc, InputError):
-            raise
+        raw = read_bounded(path, MAX_BYTES)
+    except ReadError as exc:
+        raise InputError(f"{path}: {exc}") from exc
+    except OSError as exc:
+        raise InputError(f"{path}: not readable ({exc.__class__.__name__})") from exc
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
         raise InputError(f"{path}: not readable as JSON ({exc.__class__.__name__})") from exc
     if not isinstance(data, list):
         raise InputError(f"{path}: expected a JSON list of rows, as osqueryi --json prints")

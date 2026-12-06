@@ -18,11 +18,16 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from cert_inventory.readfile import read_bounded
 from cert_inventory.record import Record
 
 DEFAULT_SNAPSHOT = Path(__file__).resolve().parent.parent / "data" / "chrome_root_store.json"
 _SHA1 = re.compile(r"[0-9a-f]{40}")
+
+# The snapshot is about 180 KB.
+MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
 
 
 class StoreIndexError(ValueError):
@@ -42,21 +47,38 @@ class StoreIndex:
         return fp in self.sha1
 
 
-def load_index(path: Path = DEFAULT_SNAPSHOT) -> StoreIndex:
+@dataclass(frozen=True)
+class SnapshotData:
+    """A snapshot read once and checked: each anchor's DER matches its sha256."""
+
+    meta: dict[str, Any]
+    anchors: tuple[tuple[dict[str, Any], bytes], ...]  # (entry, DER)
+    label: str
+
+
+def read_snapshot(path: Path = DEFAULT_SNAPSHOT) -> SnapshotData:
+    """Read and check the snapshot. Both the index and the server collector use this."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        sha1: set[str] = set()
+        data = json.loads(read_bounded(path, MAX_SNAPSHOT_BYTES).decode("utf-8"))
+        anchors: list[tuple[dict[str, Any], bytes]] = []
         for i, entry in enumerate(data["anchors"]):
             der = base64.b64decode(entry["der_b64"], validate=True)
             if hashlib.sha256(der).hexdigest() != entry["sha256"]:
                 raise StoreIndexError(f"anchor {i}: certificate doesn't match its sha256")
-            sha1.add(hashlib.sha1(der, usedforsecurity=False).hexdigest())
+            anchors.append((entry, der))
         label = f"Chrome Root Store snapshot {data['fetched']} (chromium {data['commit'][:12]})"
+        snap = SnapshotData(meta=data, anchors=tuple(anchors), label=label)
     except StoreIndexError as exc:
         raise StoreIndexError(f"{path}: {exc}") from exc
-    except (OSError, ValueError, KeyError, TypeError, binascii.Error) as exc:
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, binascii.Error) as exc:
         raise StoreIndexError(f"{path}: {exc.__class__.__name__}: {exc}") from exc
-    return StoreIndex(label=str(label), sha1=frozenset(sha1))
+    return snap
+
+
+def load_index(path: Path = DEFAULT_SNAPSHOT, snap: SnapshotData | None = None) -> StoreIndex:
+    snap = snap or read_snapshot(path)
+    sha1 = {hashlib.sha1(der, usedforsecurity=False).hexdigest() for _, der in snap.anchors}
+    return StoreIndex(label=snap.label, sha1=frozenset(sha1))
 
 
 def annotate(records: list[Record], index: StoreIndex) -> list[Record]:

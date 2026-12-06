@@ -38,5 +38,5 @@
     FROM certificates;
   platform: darwin
   interval: 86400
-  observer_can_run: true
+  observer_can_run: false  # serials and UUIDs in the rows identify a host
   automations_enabled: false
