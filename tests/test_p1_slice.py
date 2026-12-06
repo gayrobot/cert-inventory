@@ -79,7 +79,7 @@ def test_one_command_table(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["osquery", str(FIXTURES / "macos_sample.json")]) == 0
     out = capsys.readouterr().out
     assert "Test P-256 Root CA" in out
-    assert "Chrome: unknown for private roots" in out
+    assert "Chrome: post silent on roots not in its store" in out
     assert "Needs review:" in out
     assert "7 certificates: 2 flag, 2 unknown, 1 note, 2 not flagged" in out
 

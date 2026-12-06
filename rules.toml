@@ -76,7 +76,7 @@ label = "RSA key smaller than 3072 bits: below the CNSA 1.0 minimum (p. 7), but 
 severity = "note"
 source = "NSA PP-26-4956, Table II (CNSA 1.0): RSA minimum 3072-bit modulus; action 3 and footnote 3"
 page = "7; 2"
-tags = ["below CNSA 1.0 minimum (p. 7)", "not an advisory example (p. 1)", "2K allowed for legacy (p. 2)"]
+tags = ["below CNSA 1.0 minimum (p. 7)", "not an advisory example (p. 1)", "2K may be required for legacy (p. 2, fn. 3)"]
 match = { key_family = ["rsa"], rsa_bits_below = 3072 }
 
 # Applies to chains a server sends (collector P3). Inert for device records.
@@ -98,7 +98,7 @@ label = "CA key on P-256 in a device keychain, also a Chrome Root Store anchor"
 severity = "flag"
 source = "Chrome Security Team post, 2026-12-03; Chrome Root Store snapshot"
 page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
-tags = ["Chrome 2027-03-15"]
+tags = ["Chrome 2027-03-15, for Chrome's HTTPS use of this root"]
 match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["device-keychain"], in_chrome_root_store = true }
 
 # Not in Chrome's store (private, or trusted by Apple only). The post is
@@ -107,7 +107,7 @@ match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind =
 id = "chrome-p256-ca-device"
 label = "CA key on P-256 in a device keychain, not a Chrome Root Store anchor"
 severity = "flag"
-source = "Chrome Security Team post, 2026-12-03 (silent on private roots)"
+source = "Chrome Security Team post, 2026-12-03 (silent on roots not in its store)"
 page = "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
-tags = ["Chrome: unknown for private roots"]
+tags = ["Chrome: post silent on roots not in its store"]
 match = { key_family = ["ec"], curve_in = ["P-256"], is_ca = true, source_kind = ["device-keychain"], in_chrome_root_store = false }
