@@ -1,6 +1,7 @@
 """P3: served chains on loopback, merged into the same report."""
 
 import base64
+import hashlib
 import json
 import subprocess
 import sys
@@ -26,7 +27,13 @@ def store_file(tmp: Path, roots: list[pki.Issued]) -> Path:
                 "source": "test",
                 "commit": "0" * 40,
                 "fetched": "2026-12-05",
-                "anchors": [{"der_b64": base64.b64encode(r.der()).decode()} for r in roots],
+                "anchors": [
+                    {
+                        "der_b64": base64.b64encode(r.der()).decode(),
+                        "sha256": hashlib.sha256(r.der()).hexdigest(),
+                    }
+                    for r in roots
+                ],
             }
         )
     )

@@ -75,7 +75,15 @@ has been read, every advisory rule says `page = "unverified"`.
 | DSA | flag | advisory, inventory action |
 | RSA below 3072 bits | note | CNSA 1.0; not among the advisory's examples as reported |
 | CA key on P-256 in a served HTTPS chain | flag, "Chrome 2027-03-15" | Chrome post |
-| CA key on P-256 in a device keychain | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+| CA key on P-256 in a device keychain, and the same certificate is in the Chrome Root Store | flag, "Chrome 2027-03-15" | Chrome post; Chrome Root Store snapshot |
+| CA key on P-256 in a device keychain, not in the Chrome Root Store | flag, "Chrome: unknown for private roots" | Chrome post is silent on private roots |
+
+"In the Chrome Root Store" means the device's certificate has the same SHA-1
+fingerprint as one of the snapshot's 95 trust anchors. A re-issued copy of a
+store root with the same key doesn't match, and gets the second tag; the verdict
+is a flag either way. On the macOS 27.2 VM, Amazon Root CA 3 and GlobalSign ECC
+Root CA - R4 match; Trustwave Global ECC P256 is in Apple's store but not
+Chrome's.
 
 ## Server chains
 

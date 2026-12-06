@@ -17,6 +17,7 @@ from cert_inventory.collectors import osquery
 from cert_inventory.record import Record
 from cert_inventory.report import render_table, to_json
 from cert_inventory.rules import RulesError, evaluate, load_rules
+from cert_inventory.storeindex import DEFAULT_SNAPSHOT, StoreIndexError, annotate, load_index
 
 DEFAULT_RULES = Path(__file__).resolve().parent.parent / "rules.toml"
 
@@ -75,7 +76,7 @@ def _servers(
         raise RuntimeError("the server collector needs Python 3.13 or later")
     try:
         from cert_inventory.collectors import server
-        from cert_inventory.rootstore import DEFAULT_SNAPSHOT, load_snapshot
+        from cert_inventory.rootstore import load_snapshot
     except ImportError as exc:
         raise RuntimeError(f"the server collector needs `cryptography` ({exc})") from exc
 
@@ -126,6 +127,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rules: {exc}", file=sys.stderr)
         return 2
 
+    try:
+        index = load_index(args.root_store or DEFAULT_SNAPSHOT)
+    except StoreIndexError as exc:
+        print(f"root store: {exc}", file=sys.stderr)
+        return 2
+
     files: list[Path] = args.files if args.collector == "osquery" else args.osquery
     targets: list[str] = args.targets if args.collector == "server" else args.server
 
@@ -147,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         records.extend(served)
 
-    evals = evaluate(records, rules)
+    evals = evaluate(annotate(records, index), rules)
     sys.stdout.write(to_json(evals, summaries) if args.json else render_table(evals, summaries))
     return 1 if failed else 0
 

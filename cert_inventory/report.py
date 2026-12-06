@@ -137,6 +137,7 @@ def to_json(evals: list[Evaluation], servers: list[dict[str, Any]] | None = None
                 "key_usage": rec.key_usage,
                 "expires": rec.expires,
                 "fingerprint_sha1": rec.fingerprint,
+                "in_chrome_root_store": rec.in_chrome_root_store,
                 "rules_matched": [rule_obj(r) for r in ev.matched],
                 "rules_unknown": [rule_obj(r) for r in ev.unknown],
                 "problems": list(rec.problems),

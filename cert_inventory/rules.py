@@ -22,7 +22,15 @@ SEVERITIES: tuple[Severity, ...] = ("flag", "note")
 KEY_FAMILIES = ("rsa", "ec", "ed25519", "ed448", "dsa")
 SOURCE_KINDS = ("device-keychain", "served-chain")
 RULE_KEYS = {"id", "label", "severity", "source", "page", "tags", "match"}
-MATCH_KEYS = {"key_family", "curve_in", "curve_not_in", "rsa_bits_below", "is_ca", "source_kind"}
+MATCH_KEYS = {
+    "key_family",
+    "curve_in",
+    "curve_not_in",
+    "rsa_bits_below",
+    "is_ca",
+    "source_kind",
+    "in_chrome_root_store",
+}
 
 
 class RulesError(ValueError):
@@ -86,8 +94,9 @@ def _check_match(match: Any, where: str) -> dict[str, Any]:
         isinstance(match["rsa_bits_below"], int) and not isinstance(match["rsa_bits_below"], bool)
     ):
         raise RulesError(f"{where}.rsa_bits_below: expected an integer")
-    if "is_ca" in match and not isinstance(match["is_ca"], bool):
-        raise RulesError(f"{where}.is_ca: expected true or false")
+    for key in ("is_ca", "in_chrome_root_store"):
+        if key in match and not isinstance(match[key], bool):
+            raise RulesError(f"{where}.{key}: expected true or false")
     return dict(match)
 
 
@@ -150,6 +159,9 @@ def _matcher(name: str, want: Any, rec: Record) -> bool | None:
         return rec.source_kind in want
     if name == "is_ca":
         return None if rec.is_ca is None else rec.is_ca == want
+    if name == "in_chrome_root_store":
+        known = rec.in_chrome_root_store
+        return None if known is None else known == want
     if name == "rsa_bits_below":
         if key.family == "unknown":
             return None

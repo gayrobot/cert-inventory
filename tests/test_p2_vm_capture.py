@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from cert_inventory.collectors import osquery
 from cert_inventory.rules import Evaluation, evaluate, load_rules
+from cert_inventory.storeindex import annotate, load_index
 
 ROOT = Path(__file__).resolve().parent.parent
 VM = ROOT / "tests" / "fixtures" / "vm"
@@ -16,7 +17,7 @@ VM = ROOT / "tests" / "fixtures" / "vm"
 @pytest.fixture(scope="module")
 def evals() -> list[Evaluation]:
     records = osquery.load(VM / "certificates_all.json", host="cert-inv-p2")
-    return evaluate(records, load_rules(ROOT / "rules.toml"))
+    return evaluate(annotate(records, load_index()), load_rules(ROOT / "rules.toml"))
 
 
 def one(evals: list[Evaluation], cn: str) -> Evaluation:
@@ -53,6 +54,26 @@ def test_p256_roots_in_apples_store_are_flagged(evals: list[Evaluation]) -> None
         "Test P-256 Root CA",
         "Trustwave Global ECC P256 Certification Authority",
     ]
+
+
+def test_p256_roots_split_by_chrome_root_store(evals: list[Evaluation]) -> None:
+    def ids(cn: str) -> set[str]:
+        [ev] = [e for e in evals if e.record.common_name == cn and e.record.key.curve == "P-256"]
+        return {r.id for r in ev.matched}
+
+    public = {"ec-curve-outside-list", "chrome-p256-root-in-store-device"}
+    private = {"ec-curve-outside-list", "chrome-p256-ca-device"}
+    assert ids("Amazon Root CA 3") == public
+    assert ids("GlobalSign") == public
+    # In Apple's store, not in Chrome's.
+    assert ids("Trustwave Global ECC P256 Certification Authority") == private
+    assert ids("Test P-256 Root CA") == private
+
+
+def test_every_vm_row_is_looked_up(evals: list[Evaluation]) -> None:
+    looked_up = Counter(e.record.in_chrome_root_store for e in evals)
+    assert looked_up[None] == 0
+    assert looked_up[True] == 72
 
 
 def test_verdict_counts(evals: list[Evaluation]) -> None:
