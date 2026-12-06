@@ -81,7 +81,7 @@ Save the output of [`queries/certificates.sql`](queries/certificates.sql) as
 JSON on the device and read it the same way:
 
 ```bash
-osqueryi --json "$(cat queries/certificates.sql)" > certs.json
+osqueryi --json "$(grep -v '^--' queries/certificates.sql)" > certs.json
 ```
 
 ```bash
