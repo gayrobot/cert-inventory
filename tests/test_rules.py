@@ -122,3 +122,9 @@ def test_shipped_advisory_rules_cite_a_pdf_page() -> None:
     assert by_id["ec-curve-outside-list"].match["curve_not_in"] == ["P-384", "P-521"]
     assert by_id["rsa-below-3072"].severity == "note"
     assert by_id["rsa-below-3072"].match["rsa_bits_below"] == 3072
+    # The note says why it is a note.
+    assert by_id["rsa-below-3072"].tags == (
+        "below CNSA 1.0 minimum (p. 7)",
+        "not an advisory example (p. 1)",
+        "2K allowed for legacy (p. 2)",
+    )

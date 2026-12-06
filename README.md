@@ -74,7 +74,12 @@ file).
 | Elliptic curve other than P-384 or P-521 | flag | advisory p. 1, action 1 |
 | EdDSA | flag | advisory p. 1, action 1 |
 | DSA | flag | advisory p. 1, action 1 |
-| RSA below 3072 bits | note | advisory p. 7, Table II (CNSA 1.0 minimum 3072); not among the p. 1 examples; p. 2 allows 2K roots for legacy support |
+| RSA below 3072 bits | note, tagged with the reason | advisory p. 7, Table II (CNSA 1.0 minimum 3072); not among the p. 1 examples; p. 2 allows 2K roots for legacy support |
+
+Why RSA below 3072 is a note and not a flag: it is below the CNSA 1.0 minimum
+in the advisory's Table II (p. 7), but page 1's examples of what to check for
+don't name RSA, and page 2 says 2K "may be required for legacy support in
+certain instances". Each note carries those three reasons as tags.
 
 Page 1 also names deprecated Diffie-Hellman groups and pairing-based
 cryptography. Neither has a rule: a certificate key of either kind isn't

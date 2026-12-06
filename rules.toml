@@ -68,14 +68,15 @@ match = { key_family = ["dsa"] }
 # and for signatures, so RSA-2048 is not approved in CNSA 1.0. Page 1's test is
 # "not approved in CNSA 2.0 or CNSA 1.0", but RSA isn't among its examples, and
 # action 3 (p. 2) says RSA 3K or P-384 for roots, with footnote 3: "2K may be
-# required for legacy support in certain instances." A note for now; flag or
-# note is Skylar's decision.
+# required for legacy support in certain instances." Skylar's decision
+# (2026-12-05): a note, with the reason in its tags.
 [[rule]]
 id = "rsa-below-3072"
-label = "RSA key smaller than 3072 bits"
+label = "RSA key smaller than 3072 bits: below the CNSA 1.0 minimum (p. 7), but RSA is not among the advisory's examples to check for (p. 1), and 2K may be required for legacy support (p. 2, footnote 3)"
 severity = "note"
 source = "NSA PP-26-4956, Table II (CNSA 1.0): RSA minimum 3072-bit modulus; action 3 and footnote 3"
 page = "7; 2"
+tags = ["below CNSA 1.0 minimum (p. 7)", "not an advisory example (p. 1)", "2K allowed for legacy (p. 2)"]
 match = { key_family = ["rsa"], rsa_bits_below = 3072 }
 
 # Applies to chains a server sends (collector P3). Inert for device records.
