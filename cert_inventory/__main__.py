@@ -18,6 +18,7 @@ from cert_inventory.collectors import osquery
 from cert_inventory.record import Record
 from cert_inventory.report import render_table, to_json
 from cert_inventory.rules import RulesError, evaluate, load_rules
+from cert_inventory.sanitize import clean
 from cert_inventory.storeindex import DEFAULT_SNAPSHOT, StoreIndexError, annotate, load_index
 
 DEFAULT_RULES = Path(__file__).resolve().parent.parent / "rules.toml"
@@ -129,6 +130,12 @@ def _timeout(value: str) -> float:
     return t
 
 
+def _err(exc: BaseException) -> str:
+    # Error text can carry a file name chosen by whoever wrote the input
+    # (a glob over a directory of exports), so it is cleaned like any name.
+    return clean(str(exc), 400)
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         # A name the terminal can't encode must not abort the whole report.
@@ -137,13 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rules = load_rules(args.rules)
     except RulesError as exc:
-        print(f"rules: {exc}", file=sys.stderr)
+        print(f"rules: {_err(exc)}", file=sys.stderr)
         return 2
 
     try:
         index = load_index(args.root_store or DEFAULT_SNAPSHOT)
     except StoreIndexError as exc:
-        print(f"root store: {exc}", file=sys.stderr)
+        print(f"root store: {_err(exc)}", file=sys.stderr)
         return 2
 
     cert_files: list[Path] = args.files
@@ -161,13 +168,13 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 records.extend(files.load(path, host=args.host or path.stem))
             except files.InputError as exc:
-                print(f"input: {exc}", file=sys.stderr)
+                print(f"input: {_err(exc)}", file=sys.stderr)
                 return 2
     for path in osquery_files:
         try:
             records.extend(osquery.load(path, host=args.host or path.stem))
         except osquery.InputError as exc:
-            print(f"input: {exc}", file=sys.stderr)
+            print(f"input: {_err(exc)}", file=sys.stderr)
             return 2
 
     summaries: list[dict[str, Any]] | None = None
@@ -176,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             served, summaries, failed = _servers(targets, args.root_store, args.timeout)
         except (RuntimeError, ValueError) as exc:
-            print(f"server: {exc}", file=sys.stderr)
+            print(f"server: {_err(exc)}", file=sys.stderr)
             return 2
         records.extend(served)
 

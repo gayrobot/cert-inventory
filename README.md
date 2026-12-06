@@ -178,7 +178,8 @@ If a named host can't be reached, the report says so and the exit code is 1.
   tool notes it.
 - **A server can hold both an ECDSA and an RSA certificate.** The tool probes
   three times: TLS 1.2 offering only ECDSA suites, TLS 1.2 offering only RSA
-  suites, and the default. Each different leaf is reported as its own chain.
+  suites, and the default. Each different chain is reported, including the same
+  leaf served with different intermediates.
   TLS 1.3 gives the standard library no way to ask for a key type, so a
   TLS 1.3-only server is reported as "one chain seen" rather than guessed about.
 
