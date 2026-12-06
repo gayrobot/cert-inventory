@@ -1,0 +1,125 @@
+"""Render evaluations as a table for a terminal, or as JSON.
+
+Every certificate-derived string in the table goes through sanitize.clean.
+JSON is written with ensure_ascii, so control and non-ASCII characters come
+out escaped, never raw.
+"""
+
+import json
+from collections import Counter
+from typing import Any
+
+from cert_inventory.rules import Evaluation, Rule
+from cert_inventory.sanitize import clean
+
+VERDICT_ORDER = {"flag": 0, "unknown": 1, "note": 2, "not flagged": 3}
+
+LEGEND = (
+    "flag: algorithm outside the list the advisory says to inventory against. "
+    "It is not a finding of weakness.\n"
+    "note: worth knowing; not among the advisory's examples as reported.\n"
+    "unknown: the tool couldn't tell. Listed for review, never counted as not flagged.\n"
+    "not flagged: no rule matched. It is not a clearance."
+)
+
+COLUMNS = ("verdict", "role", "common name", "issuer", "key", "expires", "where", "rules")
+WIDTHS = (11, 25, 36, 30, 26, 10, 36, 40)
+
+
+def _rule_text(rule: Rule) -> str:
+    return rule.id + (f" [{'; '.join(rule.tags)}]" if rule.tags else "")
+
+
+def _row(ev: Evaluation) -> tuple[str, ...]:
+    rec = ev.record
+    rules = [_rule_text(r) for r in ev.matched] + [f"{r.id}?" for r in ev.unknown]
+    return (
+        ev.verdict,
+        rec.role,
+        clean(rec.common_name, 36) or "(no name)",
+        clean(rec.issuer, 30),
+        rec.key.describe(),
+        rec.expires or "?",
+        clean(f"{rec.host}:{rec.location}" if rec.location else rec.host, 36),
+        ", ".join(rules) or "-",
+    )
+
+
+def _sorted(evals: list[Evaluation]) -> list[Evaluation]:
+    return sorted(evals, key=lambda e: (VERDICT_ORDER[e.verdict], e.record.common_name.lower()))
+
+
+def render_table(evals: list[Evaluation]) -> str:
+    lines: list[str] = []
+    header = "  ".join(c.ljust(w) for c, w in zip(COLUMNS, WIDTHS, strict=True)).rstrip()
+    lines.append(header)
+    lines.append("-" * len(header))
+    for ev in _sorted(evals):
+        cells = _row(ev)
+        line = "  ".join(c.ljust(w) for c, w in zip(cells[:-1], WIDTHS, strict=False))
+        lines.append(f"{line}  {cells[-1]}".rstrip())
+
+    counts: Counter[str] = Counter(e.verdict for e in evals)
+    lines.append("")
+    lines.append(
+        f"{len(evals)} certificates: " + ", ".join(f"{counts.get(v, 0)} {v}" for v in VERDICT_ORDER)
+    )
+
+    review = [e for e in _sorted(evals) if e.verdict == "unknown" or e.record.problems]
+    if review:
+        lines.append("")
+        lines.append("Needs review:")
+        for ev in review:
+            rec = ev.record
+            why = list(rec.problems) + [f"rule {r.id} could not be decided" for r in ev.unknown]
+            name = clean(rec.common_name, 60) or "(no name)"
+            lines.append(f"  {name} [{clean(rec.fingerprint, 40) or 'no fingerprint'}]")
+            for reason in why:
+                lines.append(f"    - {clean(reason, 120)}")
+
+    lines.append("")
+    lines.append(LEGEND)
+    return "\n".join(lines) + "\n"
+
+
+def to_json(evals: list[Evaluation]) -> str:
+    def rule_obj(r: Rule) -> dict[str, Any]:
+        return {
+            "id": r.id,
+            "label": r.label,
+            "severity": r.severity,
+            "source": r.source,
+            "page": r.page,
+            "tags": list(r.tags),
+        }
+
+    items: list[dict[str, Any]] = []
+    for ev in _sorted(evals):
+        rec = ev.record
+        items.append(
+            {
+                "verdict": ev.verdict,
+                "collector": rec.collector,
+                "source_kind": rec.source_kind,
+                "host": rec.host,
+                "location": rec.location,
+                "common_name": rec.common_name,
+                "issuer": rec.issuer,
+                "is_ca": rec.is_ca,
+                "self_signed": rec.self_signed,
+                "role": rec.role,
+                "key_family": rec.key.family,
+                "key_curve": rec.key.curve,
+                "key_bits": rec.key.bits,
+                "key_algorithm_raw": rec.key_algorithm_raw,
+                "key_parameter_raw": rec.key_parameter_raw,
+                "signing_algorithm": rec.signing_algorithm,
+                "key_usage": rec.key_usage,
+                "expires": rec.expires,
+                "fingerprint_sha1": rec.fingerprint,
+                "rules_matched": [rule_obj(r) for r in ev.matched],
+                "rules_unknown": [rule_obj(r) for r in ev.unknown],
+                "problems": list(rec.problems),
+            }
+        )
+    return json.dumps({"certificates": items}, ensure_ascii=True, indent=2) + "\n"
